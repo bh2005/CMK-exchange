@@ -31,6 +31,7 @@ class XIQParams(BaseModel):
     verify_tls: bool = True
     timeout: int = 30
     proxy_url: str | None = None
+    offline_max_days: int | None = None
 
 
 # ---------------------------------------------------------------------
@@ -55,6 +56,9 @@ def _commands(params: XIQParams, host_config: HostConfig) -> Iterator[SpecialAge
 
     if params.proxy_url:
         args += ["--proxy", params.proxy_url]
+
+    if params.offline_max_days is not None:
+        args += ["--offline-max-days", str(params.offline_max_days)]
 
     yield SpecialAgentCommand(command_arguments=args)
 

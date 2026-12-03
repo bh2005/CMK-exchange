@@ -42,6 +42,7 @@ import re
 import sys
 import threading
 import time
+from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Dict, List, Optional, Tuple, Iterable
 
@@ -68,6 +69,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--host", required=True)
     p.add_argument("--no-cert-check", action="store_true")
     p.add_argument("--proxy", default=None)
+
+    # Disconnected APs: emit piggyback data if last seen within N days
+    # (0 = no age limit, -1 = connected APs only)
+    p.add_argument("--offline-max-days", type=int, default=30)
 
     # Multi-device batching for /clients/active
     p.add_argument("--clients-batch-size", type=int, default=10)
@@ -891,6 +896,64 @@ def get_active_clients_for_devices_batched(
 
 
 # ---------------------------------------------------------------------
+# AP selection - connected APs plus recently disconnected ones
+# ---------------------------------------------------------------------
+def _ap_name(dev: Dict[str, Any]) -> str:
+    return dev.get("hostname") or dev.get("serial_number") or "unknown"
+
+
+def _last_connect_ts(dev: Dict[str, Any]) -> Optional[float]:
+    raw = dev.get("last_connect_time")
+    if not raw:
+        return None
+    try:
+        text = str(raw).replace("Z", "+0000")
+        return datetime.strptime(text, "%Y-%m-%dT%H:%M:%S.%f%z").timestamp()
+    except ValueError:
+        return None
+
+
+def select_ap_candidates(
+    devices: List[Dict[str, Any]], offline_max_days: int, now: Optional[float] = None
+) -> List[Dict[str, Any]]:
+    """
+    All connected XIQ-managed APs, plus disconnected ones which
+      - have been connected before (devices only onboarded in XIQ are skipped),
+      - were seen within offline_max_days (0 = no limit, -1 = none),
+      - do not share their name with a connected AP (replaced hardware).
+    If several disconnected entries share a name, the latest one wins.
+    """
+    now = time.time() if now is None else now
+    aps = [
+        d for d in devices
+        if str(d.get("device_function", "")).upper() == "AP"
+        and str(d.get("managed_by", "")).upper() == "XIQ"
+    ]
+    connected = [d for d in aps if d.get("connected", False)]
+    if offline_max_days < 0:
+        return connected
+
+    taken = {_ap_name(d).lower() for d in connected}
+    offline: Dict[str, Tuple[float, Dict[str, Any]]] = {}
+    for dev in aps:
+        if dev.get("connected", False):
+            continue
+        if str(dev.get("device_admin_state", "")).upper() == "NEW":
+            continue
+        seen = _last_connect_ts(dev)
+        if seen is None:
+            continue
+        if offline_max_days and now - seen > offline_max_days * 86400:
+            continue
+        key = _ap_name(dev).lower()
+        if key in taken:
+            continue
+        if key not in offline or seen > offline[key][0]:
+            offline[key] = (seen, dev)
+    return connected + [dev for _, dev in offline.values()]
+
+
+# ---------------------------------------------------------------------
 # Output helpers – print piggyback and H1 sections
 # ---------------------------------------------------------------------
 def _print_piggy_ap(
@@ -910,7 +973,8 @@ def _print_piggy_ap(
     model = dev.get("product_type", "")
     sw = dev.get("software_version") or dev.get("display_version") or ""
     connected = bool(dev.get("connected", False))
-    uptime = _safe_int(dev.get("system_up_time"), 0)
+    uptime = _safe_int(dev.get("system_up_time"), 0) if connected else 0
+    last_connect = _clean_text(str(dev.get("last_connect_time") or ""))
 
     # Locations (full + leaf)
     locs = dev.get("locations") or []
@@ -970,7 +1034,7 @@ def _print_piggy_ap(
         f"{hostname}|{serial}|{mac}|{ip}|{model}|"
         f"{1 if connected else 0}|"
         f"{'CONNECTED' if connected else 'DISCONNECTED'}|"
-        f"{sw}|{uptime}|{full_location}|{lldp_short}"
+        f"{sw}|{uptime}|{full_location}|{lldp_short}|{last_connect}"
     )
 
     # AP band client totals (legacy counts section)
@@ -1103,11 +1167,10 @@ def main():
     ap_candidates: List[Dict[str, Any]] = []
     ap_ids: List[int] = []
 
-    for dev in devices:
-        fun = str(dev.get("device_function", "")).upper()
-        mby = str(dev.get("managed_by", "")).upper()
-        if fun == "AP" and mby == "XIQ" and dev.get("connected", False):
-            ap_candidates.append(dev)
+    for dev in select_ap_candidates(devices, args.offline_max_days):
+        ap_candidates.append(dev)
+        # radio and client data are only requested for connected APs
+        if dev.get("connected", False):
             try:
                 ap_ids.append(int(dev.get("id")))
             except Exception:
@@ -1170,7 +1233,8 @@ def main():
     sum_clients_total = 0
 
     for dev in ap_candidates:
-        ap_count += 1
+        if dev.get("connected", False):
+            ap_count += 1
         dev_id = int(dev.get("id"))
 
         radio_list = all_radio_info.get(dev_id, [])

@@ -50,7 +50,7 @@ def _parameter_form() -> Dictionary:
             # MIN UPTIME THRESHOLDS
             # ------------------------------------------------------------
             "min_uptime_warn": DictElement(
-                required=True,
+                required=False,
                 parameter_form=Integer(
                     title=Title("Warning below (seconds)"),
                     help_text=Help("WARN if AP uptime is below this number of seconds."),
@@ -59,7 +59,7 @@ def _parameter_form() -> Dictionary:
                 ),
             ),
             "min_uptime_crit": DictElement(
-                required=True,
+                required=False,
                 parameter_form=Integer(
                     title=Title("Critical below (seconds)"),
                     help_text=Help("CRIT if AP uptime is below this number of seconds."),

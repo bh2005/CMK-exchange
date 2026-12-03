@@ -8,5 +8,10 @@ description:
  It provides AP uptime, total client count and relevant metrics for dashboards
  and perf-o-meters.
 
+ A disconnected AP is CRIT by default (see rule "XIQ AP Status"). The special
+ agent keeps delivering data for APs which were connected within the last
+ 30 days (configurable). APs which were never connected are skipped. Uptime
+ and client thresholds are only applied if set by rule.
+
 discovery:
  One service is created for the AP piggyback host.

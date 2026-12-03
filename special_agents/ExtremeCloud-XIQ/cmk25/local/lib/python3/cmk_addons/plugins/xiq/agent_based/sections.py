@@ -151,6 +151,7 @@ def parse_xiq_ap_status(table: StringTable) -> Optional[Mapping[str, Any]]:
 
         "locations": s(9),
         "lldp_cdp_short": _clean_text(s(10)),
+        "last_connect": s(11),
     }
 
 

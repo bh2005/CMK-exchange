@@ -67,6 +67,18 @@ def _parameter_form_xiq():
                     prefill=DefaultValue(30),
                 ),
             ),
+            "offline_max_days": DictElement(
+                parameter_form=Integer(
+                    title=Title("Monitor disconnected APs for (days)"),
+                    help_text=Help(
+                        "Disconnected APs keep their piggyback data if they were "
+                        "connected within this many days. 0 = no age limit, "
+                        "-1 = connected APs only. APs which were never connected "
+                        "are always skipped. Default: 30."
+                    ),
+                    prefill=DefaultValue(30),
+                ),
+            ),
             "proxy_url": DictElement(
                 parameter_form=String(
                     title=Title("Proxy (optional)"),

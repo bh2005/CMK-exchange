@@ -155,6 +155,10 @@ def check_xiq_ap_uptime(
         yield Result(state=State.UNKNOWN, summary="No uptime data available")
         return
 
+    if section.get("connected") is False:
+        yield Result(state=State.OK, summary="AP disconnected, no uptime (see AP Status)")
+        return
+
     # Default thresholds: WARN < 6h, CRIT < 1h
     warn_min = int((params or {}).get("min_uptime_warn", 6 * 3600))
     crit_min = int((params or {}).get("min_uptime_crit", 1 * 3600))

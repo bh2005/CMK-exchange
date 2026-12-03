@@ -34,13 +34,39 @@ from .common import _shorten_location_to_loc_leaf, _clean_text
 # ---------------------------------------------------------------------
 # STATE MAPPING – translate XIQ 'connected/state' into Checkmk states
 # ---------------------------------------------------------------------
-def _map_state(connected: bool, state_text: str) -> State:
+def _map_state(connected: bool, state_text: str, disconnected_as: Any = 2) -> State:
     if connected:
         return State.OK
     st = (state_text or "").strip().lower()
     if st in {"provisioning", "configuring", "adopting"}:
         return State.WARN
+    if disconnected_as in (0, 1, 2, 3):
+        return State(disconnected_as)
     return State.CRIT
+
+
+# ---------------------------------------------------------------------
+# THRESHOLDS - only applied if configured by rule
+# ---------------------------------------------------------------------
+def _threshold_results(params: Any, uptime_s: int, clients: int) -> Iterable[Result]:
+    p = params or {}
+
+    if uptime_s > 0:
+        warn = p.get("min_uptime_warn")
+        crit = p.get("min_uptime_crit")
+        if crit is not None and uptime_s < crit:
+            yield Result(state=State.CRIT,
+                         summary=f"Uptime below {_fmt_dhms(crit)}")
+        elif warn is not None and uptime_s < warn:
+            yield Result(state=State.WARN,
+                         summary=f"Uptime below {_fmt_dhms(warn)}")
+
+    warn = p.get("client_warn")
+    crit = p.get("client_crit")
+    if crit is not None and clients > crit:
+        yield Result(state=State.CRIT, summary=f"Clients above {crit}")
+    elif warn is not None and clients > warn:
+        yield Result(state=State.WARN, summary=f"Clients above {warn}")
 
 
 # ---------------------------------------------------------------------
@@ -268,12 +294,16 @@ def check_xiq_ap_status(
             or s.get("uptime_ms")
             or s.get("ap_uptime")
         )
-    uptime_s = _parse_uptime_to_seconds(ru)
+    uptime_s = _parse_uptime_to_seconds(ru) if connected else 0
+    last_connect = str(s.get("last_connect") or "")[:19].replace("T", " ")
 
     loc_leaf = _shorten_location_to_loc_leaf(loc_full) if loc_full else ""
 
     # Build summary
     bits: List[str] = []
+    if not connected:
+        seen = f" (last connected {last_connect} UTC)" if last_connect else ""
+        bits.append(f"DISCONNECTED{seen}")
     if ip_addr: bits.append(f"IP: {ip_addr}")
     if loc_leaf: bits.append(f"Loc: {loc_leaf}")
     if lldp_short: bits.append(f"LLDP: {lldp_short}")
@@ -323,10 +353,13 @@ def check_xiq_ap_status(
         lines.extend(det)
 
     yield Result(
-        state=_map_state(connected, state_t),
+        state=_map_state(connected, state_t, (params or {}).get("treat_disconnected_as", 2)),
         summary=f"{item}{suffix}",
         details="\n".join([x for x in lines if x]),
     )
+
+    if connected:
+        yield from _threshold_results(params, uptime_s, total_clients)
 
     # Perfdata
     yield Metric("xiq_uptime_seconds", float(uptime_s))
@@ -355,10 +388,8 @@ check_plugin_xiq_ap_status = CheckPlugin(
 
     # Defaults match the v1 ruleset
     check_default_parameters={
-        "min_uptime_warn": 6 * 3600,
-        "min_uptime_crit": 1 * 3600,
-        "client_warn": 100,
-        "client_crit": 150,
+        # uptime and client thresholds are only active if set by rule
+        # (uptime has its own service "XIQ AP Uptime")
         "treat_disconnected_as": 2,  # CRIT
         "enable_lldp_checks": False,
     },
