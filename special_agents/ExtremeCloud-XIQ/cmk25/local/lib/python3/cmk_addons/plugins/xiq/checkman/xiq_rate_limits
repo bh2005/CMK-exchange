@@ -4,8 +4,10 @@ catalog: custom/xiq
 license: GPLv2
 distribution: check_mk
 description:
- This check monitors xiq_rate_limits. Auto-generated man page.
- Please update this description manually.
+ Shows the remaining API quota of the XIQ account. The value comes from the
+ RateLimit header, the quota itself from GET /account/home (7500 per hour is
+ assumed if that is not available). WARN below 10 percent, CRIT below 5
+ percent remaining. UNKNOWN if XIQ sends no rate limit header.
 
 discovery:
  One service is created.

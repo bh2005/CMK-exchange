@@ -283,6 +283,45 @@ def print_api_usage_section() -> None:
         print(f"endpoint|{ep}|{cnt}")
 
 
+# ---------------------------------------------------------------------
+# Account quota - XIQ does not send it in the RateLimit header, but
+# GET /account/home returns it, e.g. quota: "tenant-hour"; q=7500; w=3600
+# Cached for 24h to avoid an extra call on every run.
+# ---------------------------------------------------------------------
+def parse_quota(text: Any) -> Tuple[Optional[int], Optional[int]]:
+    q = re.search(r"(?:^|;)\s*q=(\d+)", str(text or ""))
+    w = re.search(r"(?:^|;)\s*w=(\d+)", str(text or ""))
+    return (int(q.group(1)) if q else None, int(w.group(1)) if w else None)
+
+
+def get_account_quota(
+    base_url: str, token: str, timeout: int, verify: bool,
+    proxy: Optional[str], cachefile: str,
+) -> Tuple[Optional[int], Optional[int]]:
+    qfile = cachefile + ".quota"
+    try:
+        with open(qfile, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if time.time() - data.get("ts", 0) < 86400:
+            return data.get("limit"), data.get("window_s")
+    except Exception:
+        pass
+
+    status, data_json, _ = api_request_json(
+        base_url, "/account/home", token, timeout, verify, proxy
+    )
+    if status != "OK" or not isinstance(data_json, dict):
+        return None, None
+    limit, window = parse_quota(data_json.get("quota"))
+    if limit is not None:
+        try:
+            with open(qfile, "w", encoding="utf-8") as f:
+                json.dump({"limit": limit, "window_s": window, "ts": time.time()}, f)
+        except OSError:
+            pass
+    return limit, window
+
+
 def api_login(
     base_url: str,
     username: str,
@@ -1143,6 +1182,16 @@ def main():
             print(f"STATUS:FAILED CODE:ERROR RESPONSE:{e}")
             print_rate_limits_section({"state": "NO_RESPONSE"})
             sys.exit(0)
+
+    if not rl_data.get("limit") and rl_data.get("remaining") is not None:
+        limit, window = get_account_quota(
+            args.url, token, args.timeout, verify, args.proxy, cachefile
+        )
+        if limit is not None:
+            rl_data["limit"] = limit
+            rl_data["window_s"] = rl_data.get("window_s") or window
+            _API_STATS["rl_limit"] = limit
+            _API_STATS["rl_window"] = window
 
     print_rate_limits_section(rl_data)
 

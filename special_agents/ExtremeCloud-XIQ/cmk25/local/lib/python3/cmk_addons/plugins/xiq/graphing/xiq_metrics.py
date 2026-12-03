@@ -17,7 +17,7 @@
 #   Also: GREY was renamed to GRAY.
 # =============================================================================
 
-from cmk.graphing.v1 import metrics, unit
+from cmk.graphing.v1 import metrics
 
 # ---------------------------------------------------------------------
 # UNIT DEFINITIONS — integer counters, time units, dBm units
@@ -133,17 +133,10 @@ metric_xiq_api_calls_error = metrics.Metric(
     color=metrics.Color.PINK,
 )
 
-metric_xiq_api_quota_consumed_run = metrics.Metric(
-    name="xiq_api_quota_consumed_run",
-    title=metrics.Title("Kontingent verbraucht waehrend Lauf"),
-    unit=UNIT_COUNTER,
-    color=metrics.Color.PURPLE,
-)
-
 metric_xiq_api_run_duration = metrics.Metric(
     name="xiq_api_run_duration",
     title=metrics.Title("Dauer des Agent-Laufs"),
-    unit=unit.SECOND,
+    unit=UNIT_TIME,
     color=metrics.Color.GRAY,
 )
 
@@ -153,7 +146,7 @@ metric_xiq_api_run_duration = metrics.Metric(
 metric_xiq_uptime_seconds = metrics.Metric(
     name="xiq_uptime_seconds",
     title=metrics.Title("Uptime"),
-    unit=unit.SECOND,
+    unit=UNIT_TIME,
     color=metrics.Color.BLUE,
 )
 

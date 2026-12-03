@@ -18,7 +18,8 @@ Dieses Paket bietet eine  Integration für **Extreme Networks CloudIQ**. Es übe
 1. MKP-Paket herunterladen oder aus dem Repo bauen.
 2. Installation via GUI (**Setup > Extensions**) oder CLI:
 ```bash
-mkp install xiq_cloud_agent-0.3.1.mkp
+mkp add xiq_cloud_agent-0.4.5.mkp
+mkp enable xiq_cloud_agent 0.4.5
 
 ```
 
@@ -33,6 +34,16 @@ mkp install xiq_cloud_agent-0.3.1.mkp
 * Weise die Regel dem `XIQ_Cloud_Connector` zu.
 
 
+
+### Abfrageintervall
+
+Checkmk startet den Special Agent standardmäßig jede Minute. Ein Lauf braucht je nach Anzahl der APs weit über 100 API-Aufrufe, das Standardkontingent eines XIQ-Accounts sind 7500 Aufrufe pro Stunde. Für den XIQ-Host daher per Regel **Normal check interval** mindestens **5 Minuten** einstellen.
+
+### Getrennte Access Points
+
+APs, die offline gehen, liefern weiter Daten und werden kritisch, wenn sie in den letzten 30 Tagen verbunden waren (Einstellung **Monitor disconnected APs for (days)**: `0` = ohne Altersgrenze, `-1` = nur verbundene APs). Nie verbundene Geräte werden übersprungen. Zustand und Schwellwerte lassen sich in der Regel **XIQ AP Status – parameters** anpassen.
+
+---
 
 ## 3. Dynamische Host-Konfiguration (DHM)
 
@@ -74,8 +85,8 @@ Da APs oft via Piggyback überwacht werden, "erben" sie den Status des API-Abfra
 | **XIQ Radios** | Metriken pro Band (2.4/5/6 GHz): Clients, Kanäle, TX-Power. |
 | **XIQ SSID Clients** | Anzahl der Clients pro ausgestrahlter SSID. |
 | **XIQ Neighbors** | LLDP/CDP Nachbarschaftsinformationen (Switchport-Anbindung). |
-| **XIQ API Rate Limits** | Verbleibendes und verbrauchtes API-Kontingent (XIQ sendet `RateLimit: "tenant-hour";r=...`; Kontingent mangels Angabe mit 7500/h angenommen, anpassbar über `DEFAULT_QUOTA` in `check_rate_limits.py`). |
-| **XIQ API Usage** | API-Calls des letzten Agent-Laufs (inkl. 429 und Fehler), Top-Endpoints und Vergleich mit dem tatsächlich verbrauchten Kontingent (Hinweis auf andere Nutzer desselben Tenants). |
+| **XIQ API Rate Limits** | Verbleibendes API-Kontingent (aus dem `RateLimit`-Header, Kontingent aus `GET /account/home`, sonst 7500/h angenommen). UNKNOWN ohne Header. |
+| **XIQ API Usage** | API-Calls des letzten Agent-Laufs (inkl. 429 und Fehler) und Top-Endpoints. |
 | **XIQ Summary** | Globale Cloud-Statistiken (Lizenzen, Geräte-Limits). |
 
 ---

@@ -129,13 +129,6 @@ metric_xiq_api_calls_error = metrics.Metric(
     color=color.PINK,
 )
 
-metric_xiq_api_quota_consumed_run = metrics.Metric(
-    name="xiq_api_quota_consumed_run",
-    title=metrics.Title("Kontingent verbraucht waehrend Lauf"),
-    unit=UNIT_COUNTER,
-    color=color.PURPLE,
-)
-
 metric_xiq_api_run_duration = metrics.Metric(
     name="xiq_api_run_duration",
     title=metrics.Title("Dauer des Agent-Laufs"),

@@ -14,8 +14,8 @@ from cmk.agent_based.v2 import (
     StringTable,
 )
 
-# XIQ announces only the remaining quota ("RateLimit: "tenant-hour";r=...").
-# If the agent did not get a quota (RateLimit-Policy: q=...), this value is
+# The RateLimit header only carries the remaining quota ("tenant-hour";r=...).
+# The agent reads the quota from /account/home. If that fails, this value is
 # used to calculate "used". Adjust here if your XIQ tenant has another quota.
 DEFAULT_QUOTA = 7500
 DEFAULT_WINDOW_S = 3600
@@ -36,7 +36,10 @@ def check_xiq_rate_limits(section: Mapping[str, Any]) -> Iterable[CheckResult]:
 
     s = section.get("state")
     if s == "UNLIMITED":
-        yield Result(state=State.OK, summary="API has no rate limit headers")
+        yield Result(
+            state=State.UNKNOWN,
+            summary="XIQ sent no rate limit header, remaining quota unknown",
+        )
         return
 
     if s == "NO_RESPONSE":
@@ -67,8 +70,8 @@ def check_xiq_rate_limits(section: Mapping[str, Any]) -> Iterable[CheckResult]:
     yield Result(
         state=state,
         summary=(
-            f"Remaining {rem} of {limit}{' (assumed quota)' if assumed else ''}, "
-            f"used {used} ({used * 100.0 / limit:.0f}%) in window {window_s}s"
+            f"Remaining {rem} of {limit}{' (assumed quota)' if assumed else ''} "
+            f"({ratio * 100.0:.0f}% free), window {window_s}s"
         ),
     )
     if reset is not None:
@@ -147,18 +150,11 @@ def check_xiq_api_usage(section: Mapping[str, Any]) -> Iterable[CheckResult]:
         ),
     )
 
-    first = section.get("remaining_first")
-    last = section.get("remaining_last")
-    if first is not None and last is not None:
-        if first >= last:
-            consumed = first - last
-            note = f"Quota consumed during run: {consumed}"
-            if consumed > calls:
-                note += f" (agent made {calls}, {consumed - calls} from other consumers of the tenant)"
-            yield Result(state=State.OK, notice=note)
-            yield Metric("xiq_api_quota_consumed_run", consumed)
-        else:
-            yield Result(state=State.OK, notice="Quota window reset during run, consumption not comparable")
+    # XIQ refills the quota continuously, so the change of "remaining" during
+    # a run says nothing about the calls made by this or other consumers.
+    lowest = section.get("remaining_min")
+    if lowest is not None:
+        yield Result(state=State.OK, notice=f"Lowest remaining quota seen during run: {lowest}")
 
     policy = section.get("policy")
     if policy:

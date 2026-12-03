@@ -42,7 +42,7 @@ def _parameter_form() -> Dictionary:
                 parameter_form=List(
                     title=Title("SSIDs (patterns)"),
                     help_text=Help(
-                        "Case-insensitive patterns with wildcards (* and ?), e.g. 'KplusS-*'. "
+                        "Case-insensitive patterns with wildcards (* and ?), e.g. 'Corp-*'. "
                         "Leave the list empty to match all SSIDs."
                     ),
                     element_template=String(),
