@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Zeitraum</title>
+<style>
+ body{margin:0;padding:6px 8px;font:13px sans-serif;background:transparent;color:#888;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+ button{font:13px sans-serif;padding:4px 12px;border:1px solid #666;border-radius:4px;background:#2d3b45;color:#fff;cursor:pointer}
+ button.on{background:#15d1a0;border-color:#15d1a0;color:#000;font-weight:bold}
+ #info{margin-left:6px;font-size:12px}
+</style>
+</head>
+<body>
+<span>Zeitraum:</span>
+<span id="knoepfe"></span>
+<span id="info"></span>
+<script>
+(function () {
+  var STUFEN = [["4 Std", 14400], ["24 Std", 86400], ["3 Tage", 259200], ["7 Tage", 604800], ["30 Tage", 2592000]];
+  var KEY = "zeitregler:" + (new URLSearchParams(location.search).get("d") || "default");
+  var P = window.parent, wahl = Number(localStorage.getItem(KEY)) || 0;
+  var gesehen = new WeakSet(), timer = null;
+  var box = document.getElementById("knoepfe"), info = document.getElementById("info");
+
+  function graphen() {
+    return Array.prototype.slice.call(P.document.querySelectorAll("div.graph_container[id]"));
+  }
+  // change_graph_timerange erwartet ein Canvas in einem "graph_with_timeranges"-Rahmen;
+  // Dashboard-Graphen haben den nicht, daher wird er nachgebildet.
+  function setze(el) {
+    P.cmk.graphs.change_graph_timerange(
+      {canvas_obj: {className: "graph_with_timeranges", childNodes: [null, {id: el.id}]}}, wahl);
+  }
+  function anwenden() {
+    if (!wahl) return;
+    var liste = graphen();
+    if (!liste.length) return;
+    liste.forEach(function (el) { gesehen.add(el); });
+    try {
+      // ein Aufruf genuegt: die synchronisierten Graphen ziehen mit
+      setze(liste[0]);
+      info.textContent = liste.length + " Graphen";
+    } catch (e) {
+      info.textContent = "Fehler: " + e.message;
+    }
+  }
+  function zeichne() {
+    box.textContent = "";
+    STUFEN.forEach(function (s) {
+      var b = document.createElement("button");
+      b.textContent = s[0];
+      if (s[1] === wahl) b.className = "on";
+      b.onclick = function () { wahl = s[1]; localStorage.setItem(KEY, wahl); zeichne(); anwenden(); };
+      box.appendChild(b);
+    });
+    var r = document.createElement("button");
+    r.textContent = "Standard";
+    r.onclick = function () { localStorage.removeItem(KEY); P.location.reload(); };
+    box.appendChild(r);
+  }
+  if (P === window) { info.textContent = "nur im Dashboard nutzbar"; return; }
+  zeichne();
+  // neu geladene Graphen (Seitenaufbau, Widget-Reload) auf die Wahl bringen
+  var beobachter = new P.MutationObserver(function () {
+    if (!wahl || !graphen().some(function (el) { return !gesehen.has(el); })) return;
+    clearTimeout(timer);
+    timer = setTimeout(anwenden, 1500);
+  });
+  beobachter.observe(P.document.body, {childList: true, subtree: true});
+  window.addEventListener("unload", function () { beobachter.disconnect(); });
+  timer = setTimeout(anwenden, 2000);
+})();
+</script>
+</body>
+</html>
