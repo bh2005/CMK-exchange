@@ -1,4 +1,4 @@
-# CLI Usage — Checkmk CVE Scanner v4.0
+# CLI Usage — Checkmk CVE Scanner v4.2 (CMK 2.5, `cmk25/`)
 
 Aufrufe sortiert von **schnellsten** (warmer Cache, wenige Quellen)
 bis **genauesten** (alle Quellen, kein Cache, alle Pakete).
@@ -18,7 +18,7 @@ python3 checkmk_cve_scanner.py [--config FILE] [OPTIONEN]
 | **Filter** | `--min-cvss` |
 | **Cache** | `--no-cache` `--cache-file` `--cache-ttl` |
 | **Package-Map** | `--package-map` |
-| **Output** | `--output` `--verbose` / `-v` |
+| **Output** | `--output` `--piggyback-file` `--verbose` / `-v` |
 
 ---
 
@@ -202,6 +202,22 @@ Empfohlen für den initialen Scan oder monatliche Vollprüfungen.
 
 ---
 
+## 13. Ergebnisse als Checkmk-Services
+
+```bash
+python3 checkmk_cve_scanner.py \
+    --config /etc/cve_scanner/scanner.conf \
+    --piggyback-file /var/lib/check_mk_agent/spool/cve_scanner
+```
+
+Schreibt zusätzlich zu den Reports eine Spool-Datei: je Host den Service **CVE Scan**,
+auf dem Scanner-Host den Service **CVE Scanner Run**.
+Einrichtung des Check-Plugins: [cmk25/CHECKMK_CHECK.md](cmk25/CHECKMK_CHECK.md).
+
+> Nicht mit `--hosts` auf dieselbe Datei kombinieren, sonst enthält sie nur die Teilmenge.
+
+---
+
 ## Hilfsfunktionen
 
 ### Hosts auflisten (ohne Scan)
@@ -253,6 +269,7 @@ Zeigt Cache-Hits, Ecosystem-Erkennung, API-Antworten im Detail.
 | `--cache-file FILE` | `/tmp/cve_scanner_cache.json` | Cache-Dateipfad |
 | `--cache-ttl HOURS` | `24` | Cache-Gültigkeitsdauer in Stunden |
 | `--output DIR` | `./reports` | Ausgabeverzeichnis |
+| `--piggyback-file FILE` | — | Checkmk-Spool-Datei (auch `[output] piggyback_file`) |
 | `--verbose` / `-v` | — | Debug-Ausgabe |
 
 ### Umgebungsvariablen

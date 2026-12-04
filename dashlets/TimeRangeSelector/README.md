@@ -6,6 +6,8 @@ Eine kleine Knopfleiste im Dashboard, die **alle Graphen der Seite gleichzeitig*
 
 Getestet mit **Checkmk 2.5.0p18 (Pro)**.
 
+Eine Variante mit zusätzlicher Sprungliste liegt unter [`../TimeRangeSelectorJumpList/`](../TimeRangeSelectorJumpList/).
+
 ## Funktionsweise
 
 `zeitregler.html` wird als URL-Widget (iframe) in das Dashboard eingebunden. Die Seite liegt auf derselben Site und greift deshalb auf das umgebende Dashboard zu. Dort ruft sie die Checkmk-eigene Funktion `cmk.graphs.change_graph_timerange` auf. Die übrigen Graphen ziehen über die Zeitraum-Synchronisation mit.

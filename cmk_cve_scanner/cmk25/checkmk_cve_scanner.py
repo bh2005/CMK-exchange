@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-checkmk_cve_scanner.py  v4.1  – Local Mode
+checkmk_cve_scanner.py  v4.2  – Local Mode
 ===========================================
 Läuft direkt auf dem Checkmk-Server als Site-User.
 Liest Inventory-Daten aus dem Dateisystem statt über die REST API.
@@ -53,6 +53,7 @@ log = logging.getLogger(__name__)
 # Konstanten
 # ---------------------------------------------------------------------------
 
+VERSION = "4.2"
 OMD_ROOT        = Path("/omd/sites")
 NVD_DELAY_NO_KEY  = 6.5
 NVD_DELAY_WITH_KEY = 0.7
@@ -463,6 +464,31 @@ def _cvss_score_to_severity(score: float) -> str:
     return "NONE"
 
 
+def _cvss3_base_score(vector: str) -> Optional[float]:
+    """Base Score aus einem CVSS-3.x-Vektor (Formel der FIRST-Spezifikation)."""
+    if not vector.startswith("CVSS:3"):
+        return None
+    m = dict(p.split(":", 1) for p in vector.split("/")[1:] if ":" in p)
+    try:
+        changed = m["S"] == "C"
+        av = {"N": 0.85, "A": 0.62, "L": 0.55, "P": 0.2}[m["AV"]]
+        ac = {"L": 0.77, "H": 0.44}[m["AC"]]
+        pr = {"N": 0.85, "L": 0.68 if changed else 0.62,
+              "H": 0.5 if changed else 0.27}[m["PR"]]
+        ui = {"N": 0.85, "R": 0.62}[m["UI"]]
+        c, i, a = ({"H": 0.56, "L": 0.22, "N": 0.0}[m[k]] for k in ("C", "I", "A"))
+    except KeyError:
+        return None
+    iss = 1 - (1 - c) * (1 - i) * (1 - a)
+    impact = 7.52 * (iss - 0.029) - 3.25 * (iss - 0.02) ** 15 if changed else 6.42 * iss
+    if impact <= 0:
+        return 0.0
+    total = impact + 8.22 * av * ac * pr * ui
+    value = round(min(1.08 * total if changed else total, 10) * 100000)
+    # "Roundup" laut Spezifikation: auf die naechste Zehntelstelle
+    return value / 100000 if value % 10000 == 0 else (value // 10000 + 1) / 10
+
+
 # ---------------------------------------------------------------------------
 # Checkmk Inventory Reader (Dateisystem – kein HTTP)
 # ---------------------------------------------------------------------------
@@ -496,6 +522,8 @@ class CheckmkInventoryReader:
     """
 
     def __init__(self, omd_root: Path = OMD_ROOT):
+        # (site, host) -> {"inventory_ts": int, "readable": bool, "packages": int}
+        self.host_info: dict[tuple[str, str], dict] = {}
         self.omd_root = omd_root
 
     def discover_sites(self) -> list[str]:
@@ -591,12 +619,26 @@ class CheckmkInventoryReader:
         count = 0
         for hostname in target_hosts:
             inv = self.read_inventory(site, hostname)
+            info = {"inventory_ts": self._inventory_mtime(site, hostname),
+                    "readable": inv is not None, "packages": 0}
+            self.host_info[(site, hostname)] = info
             if inv is None:
                 continue
             for entry in self._parse_inventory(site, hostname, inv):
                 count += 1
+                if entry.package_type != "os":
+                    info["packages"] += 1
                 yield entry
         log.info(f"[{site}] → {count} Software-Einträge")
+
+    def _inventory_mtime(self, site: str, hostname: str) -> int:
+        inv_dir = self.get_inventory_dir(site)
+        for name in (f"{hostname}.json", f"{hostname}.json.gz", hostname, f"{hostname}.gz"):
+            try:
+                return int((inv_dir / name).stat().st_mtime)
+            except OSError:
+                continue
+        return 0
 
     def extract_software(self, site: str,
                          hosts: Optional[list[str]] = None) -> list[SoftwareEntry]:
@@ -683,6 +725,13 @@ class CheckmkInventoryReader:
             version = pkg.get("version", "").strip()
             if not name or not version:
                 continue
+            # Checkmk speichert die Distro-Revision getrennt (version "3.0.22",
+            # package_version "1~deb12u2"). OSV braucht die vollstaendige Version,
+            # sonst gelten gepatchte Pakete als verwundbar.
+            pkg_type = pkg.get("package_type", "").strip().lower()
+            revision = str(pkg.get("package_version", "")).strip()
+            if pkg_type in ("deb", "rpm") and revision and not version.endswith(f"-{revision}"):
+                version = f"{version}-{revision}"
             entries.append(SoftwareEntry(
                 site=site, host=hostname,
                 name=name, version=version,
@@ -812,6 +861,8 @@ class ApiCache:
 class NvdClient:
     BASE_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 
+    errors = 0
+
     def __init__(self, api_key: Optional[str] = None,
                  min_cvss_score: float = 0.0):
         self.min_cvss_score = min_cvss_score
@@ -861,7 +912,8 @@ class NvdClient:
             resp.raise_for_status()
             return self._parse(resp.json())
         except requests.RequestException as e:
-            log.debug(f"NVD keyword '{name} {clean_ver}': {e}")
+            log.warning(f"NVD keyword '{name} {clean_ver}': {e}")
+            self.errors += 1
             return []
 
     def search_by_cpe(self, vendor: str, product: str,
@@ -882,7 +934,8 @@ class NvdClient:
             resp.raise_for_status()
             return self._parse(resp.json())
         except requests.RequestException as e:
-            log.debug(f"NVD CPE '{cpe}': {e}")
+            log.warning(f"NVD CPE '{cpe}': {e}")
+            self.errors += 1
             return []
 
     def _parse(self, data: dict) -> list[CveMatch]:
@@ -922,6 +975,8 @@ class NvdClient:
 class OsvClient:
     def __init__(self, min_cvss_score: float = 0.0):
         self.min_cvss_score = min_cvss_score
+        self.errors         = 0
+        self.failed_keys: set[str] = set()
         self.session        = requests.Session()
         self.session.headers.update({
             "Content-Type": "application/json",
@@ -1000,7 +1055,13 @@ class OsvClient:
                 batch_results = resp.json().get("results", [])
             except requests.RequestException as e:
                 log.warning(f"OSV Batch Fehler: {e}")
+                self.errors += 1
+                self.failed_keys.update(batch_keys)
                 continue
+            if len(batch_results) != len(batch_keys):
+                log.warning("OSV Batch: unvollstaendige Antwort")
+                self.errors += 1
+                self.failed_keys.update(batch_keys[len(batch_results):])
 
             ids_to_fetch: list[str]          = []
             key_to_ids:   dict[str, list[str]] = {}
@@ -1014,6 +1075,9 @@ class OsvClient:
             vuln_details = self._fetch_details(list(set(ids_to_fetch)))
 
             for key, ids in key_to_ids.items():
+                if any(vid not in vuln_details for vid in ids):
+                    self.errors += 1
+                    self.failed_keys.add(key)
                 cve_list = []
                 for vid in ids:
                     if vid in vuln_details:
@@ -1039,7 +1103,9 @@ class OsvClient:
     def _parse_osv_vuln(self, osv_vuln: dict) -> Optional[CveMatch]:
         osv_id  = osv_vuln.get("id", "")
         aliases = osv_vuln.get("aliases", [])
-        primary_id = next((a for a in aliases if a.startswith("CVE-")), osv_id)
+        # Debian-Eintraege heissen "DEBIAN-CVE-..." und nennen die CVE unter "upstream"
+        candidates = aliases + osv_vuln.get("upstream", []) + [osv_id.removeprefix("DEBIAN-")]
+        primary_id = next((a for a in candidates if a.startswith("CVE-")), osv_id)
 
         desc = (osv_vuln.get("summary", "") or
                 osv_vuln.get("details", ""))[:500]
@@ -1089,7 +1155,10 @@ class OsvClient:
         except ValueError:
             pass
         if "CVSS:" in s.upper():
-            return 0.0, "NONE", s
+            score = _cvss3_base_score(s)
+            if score is None:      # z.B. CVSS 4: Vektor behalten, ohne Bewertung
+                return None
+            return score, _cvss_score_to_severity(score), s
         return None
 
 
@@ -1107,6 +1176,8 @@ class OssIndexClient:
     def __init__(self, username: str = "", token: str = "",
                  min_cvss_score: float = 0.0):
         self.min_cvss_score = min_cvss_score
+        self.errors         = 0
+        self.failed_keys: set[str] = set()
         self.session        = requests.Session()
         self.session.headers.update({
             "Content-Type": "application/json",
@@ -1175,6 +1246,10 @@ class OssIndexClient:
                 resp.raise_for_status()
             except requests.RequestException as e:
                 log.warning(f"OSS Index Batch Fehler: {e}")
+                self.errors += 1
+                self.failed_keys.update(purl_to_key.values())
+                # mehrere Pakete koennen dieselbe PURL haben
+                self.failed_keys.update(f"{sw.name.lower()}|{sw.version.lower()}" for sw in batch)
                 continue
 
             for component in resp.json():
@@ -1233,6 +1308,8 @@ class CisaKevClient:
     das ist wertvoller als ein hoher CVSS-Score alleine.
     """
 
+    errors = 0
+
     def __init__(self, cache_dir: str = "/tmp"):
         self.cache_file  = Path(cache_dir) / "cisa_kev_cache.json"
         self._kev_ids: set[str] = set()
@@ -1270,6 +1347,7 @@ class CisaKevClient:
             log.info(f"CISA KEV: {len(self._kev_ids)} aktiv ausgenutzte CVEs geladen")
         except requests.RequestException as e:
             log.warning(f"CISA KEV Feed nicht erreichbar: {e}")
+            self.errors = 1
         self._loaded = True
 
     def _ingest(self, data: dict):
@@ -1367,8 +1445,8 @@ class ReportGenerator:
                 "meta": {
                     "generated_at":   datetime.utcnow().isoformat() + "Z",
                     "scanner":        "checkmk_cve_scanner",
-                    "version":        "3.0.0",
-                    "sources":        ["NVD", "OSV.dev"],
+                    "version":        VERSION,
+                    "sources":        summary.get("sources_used", []),
                     "total_findings": len(findings),
                 },
                 "summary":  summary,
@@ -1419,6 +1497,71 @@ class ReportGenerator:
 
 
 # ---------------------------------------------------------------------------
+# Checkmk-Ausgabe (Spool-Datei mit Piggyback-Sektionen)
+# ---------------------------------------------------------------------------
+
+def build_piggyback(findings: list, host_info: dict, host_failed: dict,
+                    source_errors: dict, sources: list, scan_ts: int) -> str:
+    """Erzeugt die Agent-Ausgabe: eine Lauf-Sektion plus je Host eine
+    Piggyback-Sektion. Hosts ohne Paketliste (z. B. Switches) entfallen,
+    Hosts mit unlesbarem Inventory werden als Fehler gemeldet."""
+    hosts: dict[str, dict] = {}
+    for (site, host), info in host_info.items():
+        if info["readable"] and not info["packages"]:
+            continue
+        h = hosts.setdefault(host, {"readable": True, "packages": 0, "failed": 0,
+                                    "inventory_ts": 0, "cves": {}})
+        h["readable"] = h["readable"] and info["readable"]
+        h["packages"] += info["packages"]
+        h["failed"] += host_failed.get((site, host), 0)
+        h["inventory_ts"] = max(h["inventory_ts"], info["inventory_ts"])
+
+    for f in findings:
+        h = hosts.get(f.host)
+        if h is None:
+            continue
+        old = h["cves"].get(f.cve.cve_id)
+        if old is None or f.cve.cvss_score > old.cve.cvss_score:
+            h["cves"][f.cve.cve_id] = f
+
+    def dump(obj) -> str:
+        return json.dumps(obj, separators=(",", ":"))
+
+    lines = ["<<<cve_scanner_run:sep(0)>>>",
+             dump({"scan_ts": scan_ts, "hosts": len(hosts), "sources": sources,
+                   "errors": source_errors,
+                   "unreadable": sum(1 for h in hosts.values() if not h["readable"]),
+                   "incomplete": sum(1 for h in hosts.values() if h["failed"])})]
+    for name in sorted(hosts):
+        h = hosts[name]
+        cves = list(h["cves"].values())
+        counts = {"critical": 0, "high": 0, "medium": 0, "low": 0, "unrated": 0}
+        for f in cves:
+            sev = f.cve.severity.lower()
+            counts[sev if sev in counts else "unrated"] += 1
+        cves.sort(key=lambda f: (f.cve.kev_exploited, f.cve.cvss_score), reverse=True)
+        data = {"scan_ts": scan_ts, "inventory_ts": h["inventory_ts"],
+                "readable": h["readable"], "packages": h["packages"],
+                "failed": h["failed"], **counts,
+                "kev": sum(1 for f in cves if f.cve.kev_exploited),
+                "top": [f"{f.cve.cve_id} {f.software_name} {f.software_version}"
+                        f" (CVSS {f.cve.cvss_score}{', KEV' if f.cve.kev_exploited else ''})"
+                        for f in cves[:10]]}
+        lines += [f"<<<<{name}>>>>", "<<<cve_scanner:sep(0)>>>", dump(data), "<<<<>>>>"]
+    return "\n".join(lines) + "\n"
+
+
+def write_piggyback(path: Path, content: str):
+    """Atomar schreiben. Die temporaere Datei beginnt mit einem Punkt, damit
+    der Agent sie im Spool-Verzeichnis nicht mitliest."""
+    tmp = path.with_name(f".{path.name}.tmp")
+    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(content)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+
+
+# ---------------------------------------------------------------------------
 # Scanner Orchestration
 # ---------------------------------------------------------------------------
 
@@ -1466,6 +1609,7 @@ class CveScanner:
         log.info(f"Gesamt Software-Einträge: {total_entries}")
         sw_list = list(unique_sw.values())
         log.info(f"Unique Software/Version: {len(unique_sw)}")
+        failed_keys: set[str] = set()   # "name|version" ohne verlaessliches Ergebnis
 
         # ── Cache-Status anzeigen ────────────────────────────────────────
         if self.cache:
@@ -1494,10 +1638,13 @@ class CveScanner:
             if osv_uncached:
                 fresh = self.osv.query_batch(osv_uncached)
                 osv_results.update(fresh)
+                failed_keys |= self.osv.failed_keys
                 if self.cache:
-                    for key, cves in fresh.items():
-                        n, v = key.split("|", 1)
-                        self.cache.set("osv", n, v, [vars(c) for c in cves])
+                    for sw in osv_uncached:
+                        key = f"{sw.name.lower()}|{sw.version.lower()}"
+                        if key not in self.osv.failed_keys:
+                            self.cache.set("osv", sw.name, sw.version,
+                                           [vars(c) for c in fresh.get(key, [])])
             log.info(f"OSV: {sum(len(v) for v in osv_results.values())} "
                      f"Vulnerabilities in {len(osv_results)} Paketen")
 
@@ -1521,10 +1668,13 @@ class CveScanner:
             if oss_uncached:
                 fresh = self.oss.query_batch(oss_uncached)
                 oss_results.update(fresh)
+                failed_keys |= self.oss.failed_keys
                 if self.cache:
-                    for key, cves in fresh.items():
-                        n, v = key.split("|", 1)
-                        self.cache.set("oss", n, v, [vars(c) for c in cves])
+                    for sw in oss_uncached:
+                        key = f"{sw.name.lower()}|{sw.version.lower()}"
+                        if key not in self.oss.failed_keys:
+                            self.cache.set("oss", sw.name, sw.version,
+                                           [vars(c) for c in fresh.get(key, [])])
             log.info(f"OSS: {sum(len(v) for v in oss_results.values())} "
                      f"Vulnerabilities in {len(oss_results)} Paketen")
 
@@ -1549,11 +1699,14 @@ class CveScanner:
                 log.info(f"[{idx}/{len(mapped_sw)}] NVD: {name} {version}")
                 nvd_product, nvd_vendor = map_package_name(name)
                 cves = []
+                errors_before = self.nvd.errors
                 if nvd_vendor:
                     cves = self.nvd.search_by_cpe(nvd_vendor, nvd_product, version)
                 if not cves:
                     cves = self.nvd.search_by_keyword(nvd_product, version)
-                if self.cache:
+                if self.nvd.errors > errors_before:
+                    failed_keys.add(f"{name}|{version}")
+                elif self.cache:
                     self.cache.set("nvd", name, version, [vars(c) for c in cves])
                 if cves:
                     nvd_results[(name, version)] = cves
@@ -1588,6 +1741,20 @@ class CveScanner:
             log.info("─" * 55)
             n = self.kev.enrich_findings(findings)
             log.info(f"CISA KEV: {n} Findings als aktiv ausgenutzt markiert")
+
+        # ── Unvollstaendige Ergebnisse je Host ───────────────────────────
+        self.host_failed: dict[tuple[str, str], int] = {}
+        for (name, version), entries in host_map.items():
+            if f"{name}|{version}" in failed_keys:
+                for entry in entries:
+                    k = (entry[0], entry[1])
+                    self.host_failed[k] = self.host_failed.get(k, 0) + 1
+        self.source_errors = {
+            label: client.errors
+            for label, client in (("OSV", self.osv), ("OSS", self.oss),
+                                  ("NVD", self.nvd), ("KEV", self.kev))
+            if client is not None and client.errors
+        }
 
         # ── Cache persistieren ───────────────────────────────────────────
         if self.cache:
@@ -1701,7 +1868,7 @@ def load_config(config_path: Optional[str]) -> configparser.ConfigParser:
 
 def parse_args():
     p = argparse.ArgumentParser(
-        description="Checkmk 2.4 CVE Scanner v3.0 — Local Mode",
+        description=f"Checkmk CVE Scanner v{VERSION} — Local Mode",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Beispiele:
@@ -1776,6 +1943,9 @@ Beispiele:
     out_grp = p.add_argument_group("Output")
     out_grp.add_argument("--output", default="./reports",
                          help="Ausgabeverzeichnis")
+    out_grp.add_argument("--piggyback-file", default=None, metavar="FILE",
+                         help="Checkmk-Spool-Datei mit Piggyback-Sektionen je Host "
+                              "(z.B. /var/lib/check_mk_agent/spool/cve_scanner)")
     out_grp.add_argument("--verbose", "-v", action="store_true",
                          help="Debug-Ausgabe")
 
@@ -1876,7 +2046,7 @@ def main():
     if use_cache: sources.append(f"Cache ({cache_ttl//3600}h TTL, {cache_file})")
 
     log.info("=" * 60)
-    log.info("Checkmk CVE Scanner v4.0 — Local Mode")
+    log.info(f"Checkmk CVE Scanner v{VERSION} — Local Mode")
     log.info(f"  OMD Root: {omd_root}")
     log.info(f"  Sites:    {', '.join(sites)}")
     log.info(f"  Hosts:    {host_filter or 'alle'}")
@@ -1887,10 +2057,24 @@ def main():
 
     findings         = scanner.scan(sites, host_filter=host_filter)
     summary, by_host = CveScanner.build_summary(findings)
+    used = [n for n, on in (("OSV", use_osv), ("OSS", use_oss),
+                            ("NVD", use_nvd), ("KEV", use_kev)) if on]
+    summary["sources_used"]  = used
+    summary["source_errors"] = scanner.source_errors
 
     json_path    = reporter.write_json(findings, summary)
     csv_path     = reporter.write_csv(findings)
     summary_path = reporter.write_summary_csv(by_host)
+
+    piggyback_file = args.piggyback_file or \
+        cfg.get("output", "piggyback_file", fallback="").strip()
+    if piggyback_file:
+        write_piggyback(Path(piggyback_file), build_piggyback(
+            findings, reader.host_info, scanner.host_failed,
+            scanner.source_errors, used, int(time.time())))
+        log.info(f"Checkmk-Spool-Datei: {piggyback_file}")
+    if scanner.source_errors:
+        log.warning(f"Scan UNVOLLSTAENDIG, Fehler je Quelle: {scanner.source_errors}")
 
     print("\n" + "=" * 60)
     print("SCAN ABGESCHLOSSEN")

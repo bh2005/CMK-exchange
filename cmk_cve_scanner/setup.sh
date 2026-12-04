@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# setup.sh — Checkmk CVE Scanner v4.0 Installationsscript
+# setup.sh — Checkmk CVE Scanner v4.2 Installationsscript
 # =============================================================================
 # Legt alle benötigten Verzeichnisse, Dateien und Berechtigungen an.
 #
@@ -27,9 +27,9 @@ SCANNER_DIR="/opt/cve_scanner"
 CONFIG_DIR="/etc/cve_scanner"
 LOG_DIR="/var/log/cve_scanner"
 CACHE_DIR="/var/cache/cve_scanner"
-SCRIPT_SRC="checkmk_cve_scanner.py"
-CONFIG_SRC="checkmk_cve_scanner.conf.example"
-PKGMAP_SRC="package_map_custom.json"
+SCRIPT_SRC="cmk25/checkmk_cve_scanner.py"
+CONFIG_SRC="cmk25/checkmk_cve_scanner.conf"
+PKGMAP_SRC="cmk25/package_map_custom.json"
 DRY_RUN=false
 UNINSTALL=false
 
@@ -78,8 +78,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 check_source() {
     local file="$SCRIPT_DIR/$1"
     if [[ ! -f "$file" ]]; then
-        warn "Quelldatei nicht gefunden: $file (wird übersprungen)"
-        echo ""
+        # nach stderr: die Ausgabe dieser Funktion ist der Dateipfad
+        warn "Quelldatei nicht gefunden: $file (wird übersprungen)" >&2
     else
         echo "$file"
     fi
@@ -125,7 +125,7 @@ fi
 # =============================================================================
 echo ""
 echo -e "${BOLD}╔══════════════════════════════════════════════╗${NC}"
-echo -e "${BOLD}║   Checkmk CVE Scanner v4.0 — Setup          ║${NC}"
+echo -e "${BOLD}║   Checkmk CVE Scanner v4.2 — Setup          ║${NC}"
 echo -e "${BOLD}╚══════════════════════════════════════════════╝${NC}"
 $DRY_RUN && warn "DRY-RUN Modus — es werden keine Änderungen vorgenommen\n"
 

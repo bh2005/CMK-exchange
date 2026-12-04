@@ -1,7 +1,16 @@
-# Checkmk CVE Scanner v4.0 — Local Mode
+# Checkmk CVE Scanner v4.2 — Local Mode
 
 Läuft **direkt auf dem Checkmk-Server** und liest Inventory-Daten aus dem
 Dateisystem. Kein HTTP-Overhead, kein API-User nötig, Multi-Site-fähig.
+
+**Neu in v4.2** (Ordner `cmk25/`, Checkmk 2.5):
+
+- Ergebnisse als **Checkmk-Services** ([cmk25/CHECKMK_CHECK.md](cmk25/CHECKMK_CHECK.md))
+- Distro-Revision aus dem Inventory wird mit abgefragt (weniger Fehlalarme)
+- CVSS-3-Vektoren aus OSV werden berechnet, CVE-Nummern auch bei Debian-Einträgen erkannt
+- Fehlgeschlagene API-Abfragen werden gemeldet und nicht gecacht; unauffällige Pakete werden gecacht
+
+Der Ordner `source/` enthält den älteren Stand ohne diese Änderungen.
 
 **Neu in v4.0:** OSS Index + CISA KEV Integration, API-Cache, RAM-effizienter
 Generator, versioniertes OSV-Ecosystem-Mapping, externe Package-Map.
@@ -56,9 +65,9 @@ Generator, versioniertes OSV-Ecosystem-Mapping, externe Package-Map.
 # Scanner-Verzeichnis anlegen
 sudo mkdir -p /opt/cve_scanner /etc/cve_scanner /var/log/cve_scanner
 
-# Dateien kopieren
+# Dateien kopieren (aus dem Ordner cmk25/)
 sudo cp checkmk_cve_scanner.py /opt/cve_scanner/
-sudo cp checkmk_cve_scanner.conf.example /etc/cve_scanner/scanner.conf
+sudo cp checkmk_cve_scanner.conf /etc/cve_scanner/scanner.conf
 
 # Optional: eigene Package-Map
 sudo cp package_map_custom.json /etc/cve_scanner/
@@ -313,14 +322,16 @@ Alle Reports werden mit Timestamp im konfigurierten Verzeichnis abgelegt:
 
 ## Inventory-Dateiformat
 
-Checkmk speichert Inventory-Daten als Python-Literal unter:
+Checkmk 2.5 speichert Inventory-Daten als JSON (bis 2.4 als Python-Literal) unter:
 ```
+/omd/sites/<site>/var/check_mk/inventory/<hostname>.json
 /omd/sites/<site>/var/check_mk/inventory/<hostname>
 /omd/sites/<site>/var/check_mk/inventory/<hostname>.gz
 ```
 
-Der Scanner liest beide Varianten automatisch und parst sie sicher mit
-`ast.literal_eval` (kein `eval`).
+Der Scanner liest alle Varianten (auch `.gz`) automatisch; Python-Literale werden
+sicher mit `ast.literal_eval` geparst (kein `eval`). Die Distro-Revision steht
+getrennt in `package_version` und wird an die Version angehängt.
 
 **Checkmk 2.x Struktur (vereinfacht):**
 ```python
@@ -389,6 +400,8 @@ sudo usermod -aG dmz cve_scanner
 
 | Version | Änderungen |
 |---|---|
+| **v4.2** | Checkmk-Services per Spool/Piggyback; vollständige Distro-Version; CVSS-3-Berechnung; Fehlererfassung je Quelle; Negativ-Cache |
+| v4.1 | CMK 2.5: Inventory als `.json` / `.json.gz` |
 | **v4.0** | OSS Index (128er Batch, PURL); CISA KEV (aktiv ausgenutzte CVEs); API-Cache (JSON, 24h TTL); Generator `iter_software()` (RAM-effizient); OSV Ecosystem mit Versionsnummer (`Debian:12`); NVD auf Mapping-Pakete reduziert (~10%); externe Package-Map (JSON/YAML) |
 | v3.1 | Package-Name-Mapping (130+ Pakete); NVD 404 als Nicht-Fehler behandelt; Debian-Versions-Bereinigung für NVD |
 | v3.0 | Local Mode: Dateisystem statt REST API; Multi-Site; `scanner.conf`; `--list-hosts` |

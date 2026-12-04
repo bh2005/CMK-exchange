@@ -1,4 +1,4 @@
-# Installation — Checkmk CVE Scanner v4.0
+# Installation — Checkmk CVE Scanner v4.2
 
 ---
 
@@ -7,8 +7,8 @@
 | Anforderung | Minimum | Empfohlen |
 |---|---|---|
 | Betriebssystem | Debian 11 / RHEL 8 | Debian 12 / RHEL 9 |
-| Python | 3.9 | 3.11+ |
-| Checkmk | 2.0 | 2.4 |
+| Python | 3.10 | 3.11+ |
+| Checkmk | 2.0 | 2.5 |
 | RAM | 512 MB | 1 GB |
 | Disk | 500 MB (Reports + Cache) | 2 GB |
 | Netzwerk | Ausgehend zu OSV/OSS/NVD/CISA | — |
@@ -19,9 +19,8 @@
 
 ```bash
 # 1. Dateien in ein Verzeichnis legen
-cd /tmp
-# checkmk_cve_scanner.py, setup.sh, checkmk_cve_scanner.conf.example,
-# package_map_custom.json müssen im selben Verzeichnis liegen
+cd /tmp/cmk_cve_scanner
+# setup.sh erwartet daneben den Ordner cmk25/ mit Skript, Konfiguration und Package-Map
 
 # 2. Script ausführen
 sudo bash setup.sh
@@ -34,6 +33,10 @@ sudo -u cve_scanner python3 /opt/cve_scanner/checkmk_cve_scanner.py \
     --config /etc/cve_scanner/scanner.conf \
     --no-nvd --list-hosts
 ```
+
+---
+
+Checkmk-Services statt nur Reports: [cmk25/CHECKMK_CHECK.md](cmk25/CHECKMK_CHECK.md).
 
 ---
 
