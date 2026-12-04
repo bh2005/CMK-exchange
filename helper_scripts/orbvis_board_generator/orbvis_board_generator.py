@@ -20,8 +20,8 @@ import pathlib
 import re
 import socket
 import sys
-import urllib.error
-import urllib.request
+
+from orbvis_publish import publish
 
 # (Titel, Regex auf den Hostnamen, immer zusammenfassen). Reihenfolge = Priorität.
 DEFAULT_CLASSES = [
@@ -175,19 +175,6 @@ def build_board(args, hosts: list[str], classes: list) -> dict:
     }
 
 
-def api(base: str, path: str, data=None, token=None):
-    headers = {"Content-Type": "application/json"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    request = urllib.request.Request(
-        base + path, data=None if data is None else json.dumps(data).encode(), headers=headers
-    )
-    # OrbVis lauscht lokal: ohne Proxy
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(request, timeout=120) as response:
-        return json.load(response)
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     what = parser.add_mutually_exclusive_group(required=True)
@@ -203,6 +190,8 @@ def main() -> int:
     parser.add_argument("--url", default="http://127.0.0.1:8420/api/v1")
     parser.add_argument("--user", default="automation", help="Checkmk-Benutzer für die OrbVis-API")
     parser.add_argument("--overwrite", action="store_true", help="vorhandenes Board ersetzen (verwirft Handarbeit)")
+    parser.add_argument("--keep-positions", action="store_true",
+                        help="vorhandenes Board fortschreiben: Anordnung und eigene Objekte bleiben")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9_-]+", args.name):
@@ -224,22 +213,7 @@ def main() -> int:
         if obj["id"].startswith("head"):
             print(" ", obj["label"]["text"])
     print(f"{len(hosts)} Hosts, {len(board['objects'])} Objekte, {board['canvas_width']}x{board['canvas_height']}")
-    if args.dry_run:
-        return 0
-
-    secret = os.environ.get("ORBVIS_PASSWORD")
-    if not secret:
-        path = pathlib.Path(os.environ["OMD_ROOT"]) / "var/check_mk/web" / args.user / "automation.secret"
-        secret = path.read_text(encoding="utf-8").strip()
-    try:
-        token = api(args.url, "/auth/login", {"username": args.user, "password": secret})["access_token"]
-        query = "?overwrite=true" if args.overwrite else ""
-        api(args.url, "/boards/import" + query, board, token)
-    except urllib.error.HTTPError as exc:
-        print(f"OrbVis-API: {exc.code} {exc.read().decode()[:600]}", file=sys.stderr)
-        return 1
-    print(f"Board '{args.name}' angelegt")
-    return 0
+    return publish(args, board)
 
 
 if __name__ == "__main__":
