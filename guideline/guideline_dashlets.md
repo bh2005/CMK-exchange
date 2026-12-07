@@ -53,6 +53,8 @@ touch ~/local/lib/python3/cmk/gui/plugins/dashboard/__init__.py   # leer, aber n
 touch ~/local/lib/python3/cmk/gui/plugins/dashboard/my_dashlet.py
 ```
 
+> **Hinweis Checkmk 2.5:** Abschnitt 2 und 3 gelten für 2.3 und 2.4. In 2.5 ist die klassische Methode `Dashlet.show()` entfernt. Dort nutzt man den `IFrameDashlet` mit einer eigenen Inhaltsseite oder eine statische HTML-Seite im Widget „Custom URL“. Beides steht im Abschnitt „CMK 2.5“ am Ende, funktionierende Beispiele liegen unter [`dashlets/`](../dashlets/).
+
 ### 3. Minimalbeispiel – Eigenes Dashlet (Checkmk 2.3/2.4)
 
 ```python
@@ -195,14 +197,15 @@ Danach:
 
 https://github.com/bh2005/CMK-exchange/tree/main/dashlets
 
-Enthält (Stand 2026) oft folgende Beispiele:
+Enthält aktuell diese Beispiele (alle für Checkmk 2.5):
 
-- `link_dashlet.py` → universeller Link/Button/iframe-Dashlet
-- `weather_map.py` → Integration von Netzwerk-Karten
-- `custom_text.py` → Markdown/HTML-Box
-- `external_content.py` → iframe + URL-Proxy-Varianten
+| Ordner | Technik | Zweck |
+|---|---|---|
+| [`UniversalLink/`](../dashlets/UniversalLink/) | `IFrameDashlet` + eigene Inhaltsseite | Link, Button oder Kachel zu einem Dashboard, einer View oder einer URL |
+| [`TimeRangeSelector/`](../dashlets/TimeRangeSelector/) | statische HTML-Seite im Widget „Custom URL“ | Knopfleiste, die alle Graphen des Dashboards auf einen Zeitraum setzt |
+| [`TimeRangeSelectorJumpList/`](../dashlets/TimeRangeSelectorJumpList/) | wie oben, mit Dropdown | zusätzlich Sprung zu Dashboard-Abschnitten |
 
-→ Sehr empfehlenswert als Vorlage! Viele davon sind als MKP verpackt.
+→ Als Vorlage geeignet. Welche Technik passt, steht im Abschnitt „CMK 2.5“ weiter unten.
 
 ### 8. Fazit & Empfehlung 2026
 
@@ -248,6 +251,15 @@ Für eigene HTML-Visualisierungen in CMK 2.5:
 1. Eigene Webanwendung (Flask, FastAPI, etc.) als separaten Service betreiben
 2. URL des Dienstes im Custom-URL-Dashlet eintragen
 3. Alternativ: Eine CMK-eigene View oder Report verwenden, die per URL erreichbar ist
+
+### Zwei Muster, die in 2.5 funktionieren
+
+| Muster | Aufbau | Beispiel |
+|---|---|---|
+| **Statische HTML-Seite im Widget „Custom URL“** | Datei nach `~/local/share/check_mk/web/htdocs/<name>.html`, im Dashboard als URL-Widget einbinden. Die Seite läuft im iframe auf derselben Site und kann auf das umgebende Dashboard zugreifen. Kein Python, kein Neustart nötig. | [`TimeRangeSelector/`](../dashlets/TimeRangeSelector/) |
+| **`IFrameDashlet` + Inhaltsseite** | Zwei Dateien: das Dashlet unter `cmk/gui/plugins/dashboard/` und eine Seite unter `web/plugins/pages/`, die den Inhalt liefert. Die Konfiguration läuft über URL-Parameter. | [`UniversalLink/`](../dashlets/UniversalLink/) |
+
+Das erste Muster ist das einfachere und robustere. Es braucht nur Zugriff auf `window.parent` und ändert sich nicht mit der Python-API.
 
 ### Ausblick
 

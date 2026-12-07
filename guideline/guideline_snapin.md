@@ -834,7 +834,7 @@ Beste Referenz: Originale Snapins in Checkmk ansehen:
 
 ```bash
 # Built-in Snapins
-ls -la ~/lib/python3/cmk/gui/plugins/sidebar/
+ls -la ~/local/lib/python3/cmk/gui/plugins/sidebar/
 
 # Beispiele:
 - bookmarks.py      # Einfaches Beispiel

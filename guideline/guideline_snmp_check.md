@@ -1,68 +1,85 @@
+# SNMP-basierte Checks entwickeln – Guideline & Template
 
-# SNMP-basierte Checks entwickeln – Guideline & Template  
-**(Checkmk 2.3+ / 2.4 – Stand Februar 2026)**
+**(Checkmk 2.4 / 2.5 – Stand Dezember 2026)**
 
-Dieses Dokument ist eine praxisorientierte Anleitung, um **moderne, saubere SNMP-Checks** nach der **agent-based API** zu schreiben.  
-Es enthält das aktuelle Minimal-Template, Best Practices, häufige Stolpersteine und ein vollständiges kleines Beispiel.
+Dieses Dokument ist eine praxisorientierte Anleitung, um **moderne, saubere SNMP-Checks** mit der **agent-based API v2** zu schreiben.
+Es enthält ein Minimal-Template, Best Practices, häufige Stolpersteine und das passende Regelwerk.
+Ältere Checks mit der API `v1` stehen am Ende im Abschnitt zur Migration.
 
 ## 1. Warum dieses Template?
 
-Das hier gezeigte Muster entspricht dem Stand 2024–2026 und wird von fast allen aktuellen SNMP-Checks in Checkmk (und in der Community) so oder sehr ähnlich verwendet.
+Das gezeigte Muster nutzt die aktuelle API (`cmk.agent_based.v2`) und wird von den neueren Checks in Checkmk so verwendet.
 
 **Vorteile gegenüber älteren Ansätzen:**
 
 - saubere Trennung: Parser → Discovery → Check
-- get_rate() korrekt genutzt (keine manuellen Zeitstempel mehr)
-- robust gegen fehlende OIDs / unvollständige Tabellen
-- MKP-fähig & update-sicher
-- leicht erweiterbar (Metriken, Schwellwerte, Multi-Item)
+- Schwellwerte mit `check_levels()` statt eigener Vergleichslogik
+- `get_rate()` mit dem `value_store` (keine manuellen Zeitstempel)
+- robust gegen fehlende OIDs und unvollständige Tabellen
+- MKP-fähig und update-sicher
 
 ## 2. Datei-Ort & Namenskonvention
 
+Plugins liegen in einem eigenen Verzeichnis unter `cmk_addons`, nicht unter `cmk/gui`:
+
 ```text
-~/local/lib/python3/cmk/gui/plugins/agent_based/
-   └── mein_snmp_check.py
+~/local/lib/python3/cmk_addons/plugins/<pluginname>/
+├── agent_based/
+│   └── snmp_<name>.py      Section + Check-Plugin
+└── rulesets/
+    └── <name>_levels.py    Regel für Schwellwerte
 ```
 
-**Empfohlener Dateiname-Schema:**
+Das gilt ab Checkmk 2.4 und für 2.5. Das alte Verzeichnis `~/local/lib/python3/cmk/base/plugins/agent_based/` wird nur noch von Checks der API `v1` genutzt (siehe Migration).
 
-- `snmp_<hersteller>_<funktion>.py`    → z. B. `snmp_cisco_cpu.py`, `snmp_extreme_poe.py`
-- `snmp_<mib-name>.py`                 → z. B. `snmp_if64.py`, `snmp_entity.py`
+**Empfohlenes Dateinamen-Schema:**
+
+- `snmp_<hersteller>_<funktion>.py` → z. B. `snmp_cisco_cpu.py`, `snmp_extreme_poe.py`
+- `snmp_<mib-name>.py` → z. B. `snmp_if64.py`, `snmp_entity.py`
 - Für sehr spezifische Checks: `snmp_<hersteller>_<modell>_<funktion>.py`
 
-## 3. Vollständiges Minimal-Template (2024–2026 Standard)
+## 3. Vollständiges Minimal-Template (API v2)
+
+Datei: `agent_based/snmp_my_device_stats.py`
 
 ```python
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
+"""SNMP-Check: Mein Gerät – Beispiel-Template"""
 
-"""
-SNMP Check: Mein Gerät – Beispiel-Template
-"""
+import time
+from collections.abc import Mapping
+from typing import Any
 
-from cmk.agent_based.v1 import (
-    register,
-    SNMPTree,
-    contains,
-    Service,
-    Result,
-    State,
-    Metric,
-    render,
-    get_rate,
+from cmk.agent_based.v2 import (
+    CheckPlugin,
+    CheckResult,
+    DiscoveryResult,
     GetRateError,
+    Result,
+    Service,
+    SNMPSection,
+    SNMPTree,
+    State,
+    StringTable,
+    check_levels,
+    contains,
+    get_rate,
+    get_value_store,
+    render,
 )
 
+Section = Mapping[str, Mapping[str, float]]
+
 
 # ────────────────────────────────────────────────
-# 1. PARSER – Rohdaten in sauberes Dictionary umwandeln
+# 1. PARSER – Rohdaten in ein Dictionary umwandeln
 # ────────────────────────────────────────────────
-def parse_my_device_stats(string_table):
+def parse_my_device_stats(string_table: StringTable) -> Section:
     """
-    string_table ist eine Liste von Listen (Zeilen aus dem SNMP-Walk).
-    Wir mappen sie in ein {item → daten}-Dictionary.
+    string_table ist eine Liste von Zeilen aus dem SNMP-Walk.
+    Ergebnis: {item: {"value": ..., "counter": ...}}
     """
-    parsed = {}
+    parsed: dict[str, dict[str, float]] = {}
     for line in string_table:
         if len(line) < 3:
             continue
@@ -78,267 +95,246 @@ def parse_my_device_stats(string_table):
 
 
 # ────────────────────────────────────────────────
-# 2. DISCOVERY – Services erzeugen
+# 2. SNMP SECTION – Welche OIDs holen wir?
 # ────────────────────────────────────────────────
-def discover_my_device_stats(section):
-    """
-    Für jedes Item im geparsten Dictionary einen Service anlegen.
-    """
+snmp_section_my_device_stats = SNMPSection(
+    name="my_device_stats",
+    parse_function=parse_my_device_stats,
+    fetch=SNMPTree(
+        base=".1.3.6.1.4.1.12345.1.2.3",  # Beispiel-Enterprise-OID
+        oids=[
+            "1",  # Spalte 1: Item-Name / Index
+            "2",  # Spalte 2: Gauge-Wert (z. B. CPU %)
+            "3",  # Spalte 3: Counter (z. B. Fehler seit Boot)
+        ],
+    ),
+    detect=contains(".1.3.6.1.2.1.1.1.0", "MyDevice"),  # sysDescr prüfen
+)
+
+
+# ────────────────────────────────────────────────
+# 3. DISCOVERY – Services erzeugen
+# ────────────────────────────────────────────────
+def discover_my_device_stats(section: Section) -> DiscoveryResult:
     for item in section:
         yield Service(item=item)
 
 
 # ────────────────────────────────────────────────
-# 3. CHECK – eigentliche Logik
+# 4. CHECK – eigentliche Logik
 # ────────────────────────────────────────────────
-def check_my_device_stats(item, params, section):
-    """
-    params: Dictionary mit Schwellwerten aus der Regel (z. B. {"levels": (80, 90)})
-    section: das geparste Dictionary vom Parser
-    """
+def check_my_device_stats(
+    item: str, params: Mapping[str, Any], section: Section
+) -> CheckResult:
     data = section.get(item)
-    if not data:
-        yield Result(state=State.UNKNOWN, summary="No data received")
-        return
+    if data is None:
+        return  # Item verschwunden → Checkmk meldet "Item not found"
 
-    # A) Absoluter Wert (Gauge) mit Schwellwerten
-    value = data["value"]
-    warn, crit = params.get("levels", (None, None))
-
-    if crit is not None and value >= crit:
-        state = State.CRIT
-    elif warn is not None and value >= warn:
-        state = State.WARN
-    else:
-        state = State.OK
-
-    yield Result(
-        state=state,
-        summary=f"Value: {render.percent(value)}",
+    # A) Gauge mit Schwellwerten aus der Regel
+    yield from check_levels(
+        data["value"],
+        levels_upper=params["levels"],
+        metric_name="usage_percent",
+        render_func=render.percent,
+        label="Value",
     )
-    yield Metric("usage_percent", value, levels=(warn, crit))
 
-
-    # B) Rate-Berechnung (z. B. Fehler pro Sekunde)
+    # B) Rate (z. B. Fehler pro Sekunde)
     try:
-        # Wichtig: eindeutiger Cache-Key pro Host + Item
         rate = get_rate(
-            section_name="my_device_stats",
-            key=f"{item}_counter",
-            this_time=time.time(),
-            this_val=data["counter"],
+            get_value_store(),
+            f"{item}.counter",  # Key pro Item, sonst Konflikte
+            time.time(),
+            data["counter"],
         )
-        yield Result(state=State.OK, summary=f"Rate: {rate:.2f}/s")
-        yield Metric("error_rate", rate, levels=params.get("rate_levels"))
     except GetRateError:
-        # Beim ersten Check fehlt noch der Referenzwert → OK, aber kein Wert
-        yield Result(state=State.OK, summary="Rate calculation initializing...")
-
-
-# ────────────────────────────────────────────────
-# 4. SNMP SECTION – Welche OIDs holen wir?
-# ────────────────────────────────────────────────
-register.snmp_section(
-    name="my_device_stats",
-    parse_function=parse_my_device_stats,
-    fetch=SNMPTree(
-        base=".1.3.6.1.4.1.12345.1.2.3",           # Beispiel Enterprise-OID
-        oids=[
-            "1",   # Spalte 1 → Item-Name / Index
-            "2",   # Spalte 2 → Gauge-Wert (z. B. CPU %)
-            "3",   # Spalte 3 → Counter (z. B. Fehler seit Boot)
-        ],
-    ),
-    detect=contains(".1.3.6.1.2.1.1.1.0", "MyDevice"),  # sysDescr-Check
-)
+        # erster Lauf: noch kein Referenzwert
+        yield Result(state=State.OK, summary="Rate: wird initialisiert")
+        return
+    yield from check_levels(
+        rate,
+        levels_upper=params["rate_levels"],
+        metric_name="error_rate",
+        render_func=lambda v: f"{v:.2f}/s",
+        label="Rate",
+    )
 
 
 # ────────────────────────────────────────────────
 # 5. CHECK PLUGIN – Verknüpfung Discovery + Check
 # ────────────────────────────────────────────────
-register.check_plugin(
+check_plugin_my_device_stats = CheckPlugin(
     name="my_device_stats",
     service_name="Device Stats %s",
     discovery_function=discover_my_device_stats,
     check_function=check_my_device_stats,
-    check_default_parameters={"levels": (80.0, 90.0)},  # Default-Schwellwerte
-    check_ruleset_name="my_device_stats_levels",        # Verweis auf WATO-Regel
+    check_default_parameters={
+        "levels": ("fixed", (80.0, 90.0)),
+        "rate_levels": ("no_levels", None),
+    },
+    check_ruleset_name="my_device_stats_levels",
 )
 ```
 
+Wichtig: Die Variablen müssen mit `snmp_section_` und `check_plugin_` beginnen. Daran findet Checkmk die Objekte beim Laden.
+
 ## 4. Schnell-Übersicht: Wichtigste Funktionen
 
-| Funktion / Konzept           | Bedeutung                                                                 | Häufiger Fehler |
-|------------------------------|---------------------------------------------------------------------------|-----------------|
-| `parse_…(string_table)`      | Wandelt SNMP-Tabelle in Python-Dict um                                    | Zu wenig Fehlerbehandlung |
-| `discover_…(section)`        | Erzeugt Services (meist `yield Service(item=…)`)                         | Keine Filterung |
-| `check_…(item, params, section)` | Kern-Logik: Zustand + Metriken berechnen                               | `get_rate` falscher Key |
-| `get_rate(…)`                | Berechnet pro-Sekunde-Rate (benötigt eindeutigen Cache-Key)              | Key nicht item-spezifisch |
-| `register.snmp_section`      | Definiert OIDs + Detection + Parser                                       | Falsche Base-OID |
-| `register.check_plugin`      | Verknüpft Namen, Discovery & Check                                        | `name=` ohne Präfix |
-| `Metric(…)`                  | Erzeugt PNP4Nagios-kompatible Metrik                                      | Keine `levels=` |
+| Funktion / Konzept | Bedeutung | Häufiger Fehler |
+|---|---|---|
+| `parse_…(string_table)` | Wandelt die SNMP-Tabelle in ein Python-Dict um | Zu wenig Fehlerbehandlung |
+| `discover_…(section)` | Erzeugt Services (meist `yield Service(item=…)`) | Keine Filterung |
+| `check_…(item, params, section)` | Kern-Logik: Zustand und Metriken | Item fehlt → Exception statt `return` |
+| `check_levels(…)` | Bewertet einen Wert gegen die Schwellen und erzeugt Result + Metric | Regel-Parameter nicht als `levels_upper=` übergeben |
+| `get_rate(value_store, key, time, value)` | Berechnet die Rate pro Sekunde | Key nicht item-spezifisch |
+| `SNMPSection` | Definiert OIDs, Detection und Parser | Falsche Basis-OID |
+| `CheckPlugin` | Verknüpft Name, Discovery und Check | Variablenname ohne Präfix `check_plugin_` |
 
-## 5. Erweitertes Beispiel – mit Schwellwert-Regel (WATO)
+## 5. Regelwerk für die Schwellwerte
 
-**Datei:** `rulesets/my_device_stats_levels.py`
+Datei: `rulesets/my_device_stats_levels.py`
 
 ```python
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-
 from cmk.rulesets.v1 import Title
 from cmk.rulesets.v1.form_specs import (
-    Dictionary,
-    DictElement,
-    Float,
     DefaultValue,
+    DictElement,
+    Dictionary,
+    Float,
+    LevelDirection,
+    SimpleLevels,
 )
 from cmk.rulesets.v1.rule_specs import CheckParameters, HostAndItemCondition, Topic
 
-def _parameter_valuespec_my_device_stats():
+
+def _parameter_form() -> Dictionary:
     return Dictionary(
         title=Title("My Device Stats Thresholds"),
         elements={
             "levels": DictElement(
-                parameter_form=Float(
+                required=True,
+                parameter_form=SimpleLevels(
                     title=Title("Usage levels (percent)"),
-                    prefill=DefaultValue((80.0, 90.0)),
+                    form_spec_template=Float(),
+                    level_direction=LevelDirection.UPPER,
+                    prefill_fixed_levels=DefaultValue((80.0, 90.0)),
                 ),
             ),
             "rate_levels": DictElement(
-                parameter_form=Float(
-                    title=Title("Rate warning/critical (per second)"),
-                    prefill=DefaultValue((5.0, 10.0)),
+                required=True,
+                parameter_form=SimpleLevels(
+                    title=Title("Error rate levels (per second)"),
+                    form_spec_template=Float(),
+                    level_direction=LevelDirection.UPPER,
+                    prefill_fixed_levels=DefaultValue((5.0, 10.0)),
                 ),
             ),
         },
     )
 
+
 rule_spec_my_device_stats_levels = CheckParameters(
     name="my_device_stats_levels",
     title=Title("My Device Stats Levels"),
     topic=Topic.APPLICATIONS,
-    parameter_form=_parameter_valuespec_my_device_stats,
+    parameter_form=_parameter_form,
     condition=HostAndItemCondition(item_title=Title("Statistic")),
 )
 ```
 
-## 6. Best Practices & häufige Fehler (2026)
+`SimpleLevels` liefert den Wert in der Form `("fixed", (warn, crit))` oder `("no_levels", None)`. `check_levels()` versteht genau dieses Format, deshalb darf man `params["levels"]` unverändert durchreichen.
 
-| #  | Empfehlung / Fehler vermeiden                                                                 | Warum wichtig? |
-|----|-----------------------------------------------------------------------------------------------|----------------|
-| 1  | Immer `if not data:` oder `if item not in section` prüfen                                    | Verhindert KeyError bei fehlenden OIDs |
-| 2  | `get_rate`-Key **immer** item-spezifisch machen: `f"{check_name}.{item}.counter"`            | Sonst Rate-Fehler bei Multi-Item-Checks |
-| 3  | Detection mit `contains(…)` oder `all_of(…)` statt nur OID-Existenz                          | Verhindert Fehlalarme auf falschen Geräten |
-| 4  | Metriken-Namen sprechend & konsistent: `usage_percent`, `errors_rate`, `clients_count`       | Bessere Graphen & PNP4Nagios |
-| 5  | `render.percent()`, `render.bytes()` etc. im Summary nutzen                                  | Automatische Einheiten in GUI |
-| 6  | Default-Parameter sinnvoll setzen (`check_default_parameters=…`)                             | Neugeräte funktionieren sofort |
-| 7  | Ruleset-Name mit Präfix: `my_device_stats_levels` (nicht nur `device_stats_levels`)          | Verhindert Namenskonflikte |
+## 6. Best Practices & häufige Fehler
+
+| # | Empfehlung / Fehler vermeiden | Warum wichtig? |
+|---|---|---|
+| 1 | Fehlt das Item in der Section, einfach `return` | Checkmk zeigt dann den Standardtext "Item not found" |
+| 2 | Den Key für `get_rate` immer item-spezifisch machen: `f"{item}.counter"` | Sonst falsche Raten bei mehreren Items |
+| 3 | Detection mit `contains(…)`, `all_of(…)` oder `any_of(…)` statt nur OID-Existenz | Verhindert Fehlalarme auf falschen Geräten |
+| 4 | Metriknamen sprechend und konsistent: `usage_percent`, `error_rate`, `clients_count` | Bessere Graphen |
+| 5 | `render.percent()`, `render.bytes()` usw. als `render_func` | Automatische Einheiten in der GUI |
+| 6 | Defaults in `check_default_parameters` vollständig angeben | Ohne Regel funktioniert der Check sofort |
+| 7 | Rulesetnamen mit Präfix, z. B. `my_device_stats_levels` | Verhindert Namenskonflikte |
+| 8 | Nach neuen Dateien den Dienst neu starten (siehe Checkliste) | Sonst meldet Checkmk "Unimplemented check" |
 
 ## 7. Schnell-Start-Checkliste
 
-1. Datei in `agent_based/` ablegen
-2. `omd reload apache` oder `cmk -R`
-3. Host mit SNMPv2/3 konfigurieren
-4. Service Discovery (`cmk -I hostname`)
-5. Prüfen: `cmk -n hostname | grep mein_snmp_check`
+1. Dateien nach `~/local/lib/python3/cmk_addons/plugins/<name>/` kopieren
+2. Als Site-User: `omd restart automation-helper`, danach `cmk -O`
+3. Host mit SNMPv2/v3 konfigurieren
+4. Service Discovery: `cmk -II hostname`
+5. Prüfen: `cmk -v --detect-plugins=my_device_stats hostname`
 
 ---
 
-## CMK 2.5 – Breaking Changes & Migration
+## Migration älterer Checks (API v1 → v2)
 
-### 1. API-Version: `v1` → `v2` empfohlen
+Checks mit `cmk.agent_based.v1` laufen weiter, sind aber veraltet. Neue Checks sollten sofort mit `v2` beginnen.
 
-`cmk.agent_based.v1` funktioniert in CMK 2.5 noch, ist aber deprecated. Neue Checks sollten `v2` verwenden. Die wichtigsten Unterschiede:
+### 1. Imports und Registrierung
 
 ```python
-# CMK 2.4 (v1 – noch funktionsfähig, aber veraltet):
-from cmk.agent_based.v1 import (
-    register,
-    SNMPTree, contains,
-    Service, Result, State, Metric, render,
-    get_rate, GetRateError,
-)
-
+# v1 (veraltet):
+from cmk.agent_based.v1 import register, SNMPTree, contains, Service, Result, State
 register.snmp_section(name="my_check", ...)
 register.check_plugin(name="my_check", ...)
 
-# CMK 2.5 (v2 – empfohlen):
-from cmk.agent_based.v2 import (
-    AgentSection, CheckPlugin, SNMPSection, SNMPTree,
-    contains, all_of, any_of,
-    Service, Result, State, Metric, render,
-    get_rate, GetRateError, StringTable,
-)
+# v2:
+from cmk.agent_based.v2 import SNMPSection, CheckPlugin, SNMPTree, contains, Service, Result, State
 
-# v2: Deklarativer Stil statt register.*
-snmp_section_my_check = SNMPSection(
-    name="my_check",
-    parse_function=parse_my_check,
-    fetch=SNMPTree(base=".1.3.6.1.4.1.12345", oids=["1", "2"]),
-    detect=contains(".1.3.6.1.2.1.1.1.0", "MyDevice"),
-)
-
-check_plugin_my_check = CheckPlugin(
-    name="my_check",
-    service_name="My Check %s",
-    discovery_function=discover_my_check,
-    check_function=check_my_check,
-)
+snmp_section_my_check = SNMPSection(name="my_check", ...)
+check_plugin_my_check = CheckPlugin(name="my_check", ...)
 ```
 
-### 2. `get_rate` – Signaturänderung in v2
+### 2. `get_rate` braucht den `value_store`
 
 ```python
-# v1:
+# alt (in dieser Form nicht mehr gültig):
 rate = get_rate(section_name="my_check", key=f"{item}_counter",
                 this_time=time.time(), this_val=data["counter"])
 
-# v2 (value_store statt section_name):
-from cmk.agent_based.v2 import get_rate, GetRateError
-from cmk.agent_based.v2 import get_value_store
+# v2:
+from cmk.agent_based.v2 import get_rate, get_value_store
 
-def check_my_check(item, params, section):
-    value_store = get_value_store()
-    rate = get_rate(value_store, f"{item}.counter", time.time(), data["counter"])
+rate = get_rate(get_value_store(), f"{item}.counter", time.time(), data["counter"])
 ```
 
-### 3. Datei-Ort für MKP-kompatible Checks
+### 3. Datei-Ort
 
 ```text
-# CMK 2.4 (Standalone-Checks):
+# v1 (alt):
 ~/local/lib/python3/cmk/base/plugins/agent_based/
 
-# CMK 2.5 (MKP / cmk_addons):
+# v2 (MKP-fähig):
 ~/local/lib/python3/cmk_addons/plugins/<pluginname>/agent_based/my_check.py
 ```
 
-### 4. Graphing: `color`-Modul entfernt
+### 4. Graphing: `color`-Modul entfernt (2.5)
 
-Falls der SNMP-Check eigene Metriken definiert:
+Falls der Check eigene Metriken definiert:
 
 ```python
-# CMK 2.4 (ALT):
+# 2.4 (ALT):
 from cmk.graphing.v1 import metrics, color
 color=color.GREEN,
 
-# CMK 2.5 (NEU):
+# 2.5 (NEU):
 from cmk.graphing.v1 import metrics
 color=metrics.Color.GREEN,
 # GREY → GRAY (Umbenennung!)
 ```
 
-### 5. Rulesets: Imports unverändert
+### 5. Rulesets
 
-`cmk.rulesets.v1` (inkl. `CheckParameters`, `HostAndItemCondition`, `Float`, `validators.NumberInRange`) ist in CMK 2.5 unverändert gültig.
+`cmk.rulesets.v1` (inkl. `CheckParameters`, `HostAndItemCondition`, `SimpleLevels`) gilt in 2.5 unverändert.
 
-### Schnell-Checkliste Migration 2.4 → 2.5
+### Checkliste Migration
 
-- [ ] `cmk.agent_based.v1` → `v2` (oder zumindest Warnung im MKP-Header dokumentieren)
-- [ ] `register.snmp_section(…)` → `SNMPSection(…)` Variable
-- [ ] `register.check_plugin(…)` → `CheckPlugin(…)` Variable
-- [ ] `get_rate`: `section_name=` → `value_store=get_value_store()`
+- [ ] `cmk.agent_based.v1` → `v2`
+- [ ] `register.snmp_section(…)` → `SNMPSection(…)` als Variable `snmp_section_<name>`
+- [ ] `register.check_plugin(…)` → `CheckPlugin(…)` als Variable `check_plugin_<name>`
+- [ ] `get_rate`: `section_name=` → `get_value_store()`
 - [ ] Graphing: `color.X` → `metrics.Color.X`, `GREY` → `GRAY`
-- [ ] MKP: Dateipfad auf `cmk_addons/plugins/<name>/agent_based/` prüfen
-- [ ] MKP: `version.min_required` auf `"2.5.0p1"` setzen
-
+- [ ] Dateipfad auf `cmk_addons/plugins/<name>/agent_based/` ändern
+- [ ] MKP: `version.min_required` auf `"2.5.0p1"` setzen (nur bei Abhängigkeit von 2.5)
