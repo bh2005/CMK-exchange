@@ -1,0 +1,16 @@
+# /etc/check_mk/librespeed_speedtest.cfg  -  nur 'server' ist Pflicht, alles andere optional
+[speedtest]
+server = speedtest.example.com    # Pflicht: Adresse des eigenen LibreSpeed-Servers (Host oder IP), HTTP
+port = 80
+path = /backend
+
+# Messlast: Zeit UND Byte-Obergrenze je Richtung, was zuerst erreicht wird, beendet die Messung
+streams = 3                      # parallele Verbindungen (2-4; auf sehr langsamen Leitungen 1-2)
+duration_s = 5                   # Messdauer je Richtung inkl. grace_s
+grace_s = 1                      # Einschwingzeit, wird nicht mitgezaehlt
+max_mb_per_direction = 40        # Obergrenze je Richtung und Lauf
+ping_count = 10
+timeout_s = 5
+start_delay_max_s = 20           # zufaellige Startverzoegerung, damit nicht alle Standorte gleichzeitig messen
+
+# Schwellen werden NICHT hier gepflegt, sondern in Checkmk: Regel "LibreSpeed Speedtest" (Setup > Services > Service monitoring rules).

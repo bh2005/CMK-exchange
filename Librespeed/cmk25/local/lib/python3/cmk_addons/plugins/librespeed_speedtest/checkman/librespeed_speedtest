@@ -1,0 +1,21 @@
+title: LibreSpeed Speedtest: Geschwindigkeit zu einem LibreSpeed-Server
+agents: linux
+catalog: generic
+license: GPLv2
+distribution: check_mk
+description:
+ Zeigt die reale Geschwindigkeit eines Standorts zu einem eigenen LibreSpeed-Server:
+ Download, Upload, Latenz, Jitter und Verlust. Das Agentenplugin {librespeed_speedtest}
+ misst alle 5 Minuten per HTTP gegen {backend/garbage.php} und {backend/empty.php} des
+ Servers. Es braucht nur Python 3 und begrenzt die Messlast nach Zeit und Datenmenge.
+
+ Ohne Regel wird nur gemessen und gezeichnet. Mit der Regel {LibreSpeed Speedtest}
+ (Setup, Service monitoring rules) lassen sich Untergrenzen für Download und Upload sowie
+ Obergrenzen für Latenz, Jitter und Verlust festlegen.
+
+ Der Service wird {UNKNOWN}, wenn im Agentenplugin kein Server konfiguriert ist
+ ({/etc/check_mk/librespeed_speedtest.cfg}), und per Standard {CRIT}, wenn der Server nicht
+ antwortet. Eine Messung, die älter als 20 Minuten ist, ergibt {WARN}.
+
+discovery:
+ Ein Service je Host, sobald der Agent die Sektion {librespeed_speedtest} liefert.
