@@ -14,17 +14,35 @@ das im Alltag gewachsen ist und hier einfach zum Mitnehmen liegt.
 
 ## Inhalt auf einen Blick
 
+### Netzwerk
+
 | Erweiterung | Was sie tut | Typ | Checkmk |
 | --- | --- | --- | --- |
-| [**ExtremeCloud-XIQ**](special_agents/ExtremeCloud-XIQ/) | Access Points, Radios, SSIDs und LLDP-Nachbarn aus Extreme CloudIQ; legt AP-Hosts per Piggyback an | Special Agent (MKP) | 2.4 / 2.5 |
-| [**CVE-Scanner**](cmk_cve_scanner/) | Prüft Paketlisten aus dem HW/SW-Inventory auf bekannte Schwachstellen (OSV, KEV, CVSS) und meldet das als Services | Skript + Check-Plugin | 2.5 |
-| [**Zeitraum-Regler**](dashlets/TimeRangeSelector/) | Knopfleiste, die alle Graphen eines Dashboards gleichzeitig auf 4 h / 24 h / 3 d / 7 d / 30 d setzt | Dashlet (HTML) | 2.5 |
-| [**Zeitraum-Regler mit Sprungliste**](dashlets/TimeRangeSelectorJumpList/) | Wie oben, zusätzlich Dropdown zum Springen zu Dashboard-Abschnitten | Dashlet (HTML) | 2.5 |
-| [**Universal-Link**](dashlets/UniversalLink/) | Kachel oder Button, der auf ein Dashboard, eine View oder eine URL verweist | Dashlet (IFrame) | 2.5 |
-| [**OrbVis-Board-Generator**](helper_scripts/orbvis_board_generator/) | Erzeugt aus einer Hostgruppe oder einem Label ein [OrbVis](https://github.com/makanakoeln/orbvis)-Board als Startpunkt, inkl. AutoMap aus CDP/LLDP | Hilfsskript | 2.5 |
-| [**Ticket-System**](snapins/cmk-ticket-system/) | Seitenleiste mit einfachem Ticketsystem, optional automatisches Schließen bei Recovery | Snapin | 2.4 / 2.5 |
-| [**Tank-Spion LX-NET**](special_agents/LX-NET-Tankspion/) | Füllstand von TECSON Tank-Spion LX-NET / LX-Q-NET über deren Weboberfläche | Special Agent (MKP) | 2.4 |
-| [**Login Check**](special_agents/logincheck/) | Prüft einen Web-Login per HTTP POST | Special Agent (MKP) | 2.4 / 2.5 |
+| [**ExtremeCloud-XIQ**](netzwerk/ExtremeCloud-XIQ/) | Access Points, Radios, SSIDs und LLDP-Nachbarn aus Extreme CloudIQ; legt AP-Hosts per Piggyback an | Special Agent (MKP) | 2.4 / 2.5 |
+| [**LibreSpeed Speedtest**](netzwerk/Librespeed/) | Misst per Agent-Plugin Download, Upload und Latenz zu einem eigenen LibreSpeed-Server | Agent-Plugin + Check (MKP) | 2.5 |
+
+### Sicherheit
+
+| Erweiterung | Was sie tut | Typ | Checkmk |
+| --- | --- | --- | --- |
+| [**CVE-Scanner**](sicherheit/cve-scanner/) | Prüft Paketlisten aus dem HW/SW-Inventory auf bekannte Schwachstellen (OSV, KEV, CVSS) und meldet das als Services | Skript + Check-Plugin | 2.5 |
+| [**Login Check**](sicherheit/logincheck/) | Prüft einen Web-Login per HTTP POST | Special Agent (MKP) | 2.4 / 2.5 |
+
+### Dashboards und Visualisierung
+
+| Erweiterung | Was sie tut | Typ | Checkmk |
+| --- | --- | --- | --- |
+| [**Zeitraum-Regler**](dashboards/TimeRangeSelector/) | Knopfleiste, die alle Graphen eines Dashboards gleichzeitig auf 4 h / 24 h / 3 d / 7 d / 30 d setzt | Dashlet (HTML) | 2.5 |
+| [**Zeitraum-Regler mit Sprungliste**](dashboards/TimeRangeSelectorJumpList/) | Wie oben, zusätzlich Dropdown zum Springen zu Dashboard-Abschnitten | Dashlet (HTML) | 2.5 |
+| [**Universal-Link**](dashboards/UniversalLink/) | Kachel oder Button, der auf ein Dashboard, eine View oder eine URL verweist | Dashlet (IFrame) | 2.5 |
+| [**OrbVis-Board-Generator**](dashboards/orbvis-board-generator/) | Erzeugt aus einer Hostgruppe oder einem Label ein [OrbVis](https://github.com/makanakoeln/orbvis)-Board als Startpunkt, inkl. AutoMap aus CDP/LLDP | Hilfsskript | 2.5 |
+
+### Betrieb und Facility
+
+| Erweiterung | Was sie tut | Typ | Checkmk |
+| --- | --- | --- | --- |
+| [**Ticket-System**](betrieb/ticket-system/) | Seitenleiste mit einfachem Ticketsystem, optional automatisches Schließen bei Recovery | Snapin | 2.4 / 2.5 |
+| [**Tank-Spion LX-NET**](betrieb/LX-NET-Tankspion/) | Füllstand von TECSON Tank-Spion LX-NET / LX-Q-NET über deren Weboberfläche | Special Agent (MKP) | 2.4 |
 
 ---
 
@@ -39,8 +57,8 @@ Special Agent für **Extreme Networks CloudIQ**, getestet in Umgebungen mit mehr
 * **Tiefe Einblicke:** Radio-Bänder (2,4 / 5 / 6 GHz), SSIDs, LLDP-Nachbarn.
 * **API-schonend:** JWT-Caching, Paging und Behandlung von Rate-Limits.
 
-Aktuelles Paket: `special_agents/ExtremeCloud-XIQ/mkp/xiq_cloud_agent-0.4.5.mkp`.
-Details in der [Anleitung zum XIQ-Agent](special_agents/ExtremeCloud-XIQ/README.md).
+Aktuelles Paket: `netzwerk/ExtremeCloud-XIQ/mkp/xiq_cloud_agent-0.4.5.mkp`.
+Details in der [Anleitung zum XIQ-Agent](netzwerk/ExtremeCloud-XIQ/README.md).
 
 ### CVE-Scanner
 
@@ -52,8 +70,8 @@ noch einen API-User, und es funktioniert mit mehreren Sites.
 * Unvollständige Prüfungen (API-Ausfall) werden als UNKNOWN gemeldet statt als OK
 * Distro-Revision wird mitgeprüft, das reduziert Fehlalarme
 
-Siehe [README](cmk_cve_scanner/README.md), [INSTALL](cmk_cve_scanner/INSTALL.md), [USAGE](cmk_cve_scanner/USAGE.md)
-und [Check-Beschreibung](cmk_cve_scanner/cmk25/CHECKMK_CHECK.md).
+Siehe [README](sicherheit/cve-scanner/README.md), [INSTALL](sicherheit/cve-scanner/INSTALL.md), [USAGE](sicherheit/cve-scanner/USAGE.md)
+und [Check-Beschreibung](sicherheit/cve-scanner/cmk25/CHECKMK_CHECK.md).
 
 ### Dashboard-Werkzeuge
 
@@ -67,14 +85,13 @@ Der **Universal-Link** ersetzt die in 2.5 entfernte klassische Dashlet-API durch
 
 ```text
 CMK-exchange/
-├── special_agents/        Special Agents (XIQ, Tank-Spion, Login Check)
-├── cmk_cve_scanner/       CVE-Scanner für das Inventory
-├── dashlets/              Dashboard-Erweiterungen
-├── snapins/               Seitenleisten-Erweiterungen
-├── helper_scripts/        Entwicklungs- und Betriebshilfen (bash, python, OrbVis)
-├── guideline/             Leitfäden für Exchange-Pakete (siehe unten)
-├── ZIP-Line/              Ältere Archive und Entwürfe
-└── dev-env.md             Entwicklungsumgebung mit WSL2, Docker und VS Code
+├── netzwerk/       ExtremeCloud-XIQ, LibreSpeed Speedtest
+├── sicherheit/     CVE-Scanner, Login Check
+├── dashboards/     Zeitraum-Regler, Universal-Link, OrbVis-Board-Generator
+├── betrieb/        Ticket-System, Tank-Spion LX-NET
+├── tools/          Entwicklungs- und Betriebshilfen (bash, python)
+├── docs/           Leitfäden (guidelines/) und Entwicklungsumgebung (dev-env.md)
+└── archiv/         Ältere Archive und Entwürfe
 ```
 
 Fast jede Erweiterung hat einen Ordner `cmk25/` für Checkmk 2.5. Dort liegt der aktuelle Stand.
@@ -83,7 +100,7 @@ Fast jede Erweiterung hat einen Ordner `cmk25/` für Checkmk 2.5. Dort liegt der
 
 ## Installation
 
-### Als MKP (Special Agents)
+### Als MKP
 
 Über die GUI: **Setup > Extensions > Extension Packages > Upload package**.
 
@@ -132,26 +149,26 @@ Regel stehen sie sonst im Klartext auf der Kommandozeile des Agents.
 * **Fehler und Wünsche:** bitte als [Issue](https://github.com/bh2005/CMK-exchange/issues) melden. Hilfreich sind Checkmk-Version,
   Edition und der Auszug aus `~/var/log/` oder die Ausgabe von `cmk -d <host>`.
 * **Pull Requests** sind willkommen. Neue Plugins sollen die API-Struktur von Checkmk 2.4 oder 2.5 nutzen (`cmk.agent_based.v2`,
-  `cmk.rulesets.v1`, `cmk.server_side_calls.v1`). Die Leitfäden unter [guideline/](guideline/) beschreiben die Konventionen.
+  `cmk.rulesets.v1`, `cmk.server_side_calls.v1`). Die Leitfäden unter [docs/guidelines/](docs/guidelines/) beschreiben die Konventionen.
 
 ### Leitfäden
 
 | Thema | Datei |
 | --- | --- |
-| Special Agents | [guideline_special.md](guideline/guideline_special.md) |
-| SNMP-Checks | [guideline_snmp_check.md](guideline/guideline_snmp_check.md) |
-| Dashlets | [guideline_dashlets.md](guideline/guideline_dashlets.md) |
-| Snapins | [guideline_snapin.md](guideline/guideline_snapin.md) |
-| Benachrichtigungen | [guideline_notifications.md](guideline/guideline_notifications.md) |
-| Spool-Dateien | [guideline_spool.md](guideline/guideline_spool.md) |
+| Special Agents | [guideline_special.md](docs/guidelines/guideline_special.md) |
+| SNMP-Checks | [guideline_snmp_check.md](docs/guidelines/guideline_snmp_check.md) |
+| Dashlets | [guideline_dashlets.md](docs/guidelines/guideline_dashlets.md) |
+| Snapins | [guideline_snapin.md](docs/guidelines/guideline_snapin.md) |
+| Benachrichtigungen | [guideline_notifications.md](docs/guidelines/guideline_notifications.md) |
+| Spool-Dateien | [guideline_spool.md](docs/guidelines/guideline_spool.md) |
 ### Betriebsanleitungen
 
 Diese beiden Dokumente sind keine Entwicklungsleitfäden, sondern Anleitungen für den Betrieb:
 
 | Thema | Datei |
 | --- | --- |
-| Synthetic Monitoring mit Robotmk | [guideline_robotmk.md](guideline/guideline_robotmk.md) |
-| rsyslog-Server unter Debian 13 | [guideline_rsyslog_deb.md](guideline/guideline_rsyslog_deb.md) |
+| Synthetic Monitoring mit Robotmk | [guideline_robotmk.md](docs/guidelines/guideline_robotmk.md) |
+| rsyslog-Server unter Debian 13 | [guideline_rsyslog_deb.md](docs/guidelines/guideline_rsyslog_deb.md) |
 
 ---
 

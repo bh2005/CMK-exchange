@@ -53,7 +53,7 @@ touch ~/local/lib/python3/cmk/gui/plugins/dashboard/__init__.py   # leer, aber n
 touch ~/local/lib/python3/cmk/gui/plugins/dashboard/my_dashlet.py
 ```
 
-> **Hinweis Checkmk 2.5:** Abschnitt 2 und 3 gelten für 2.3 und 2.4. In 2.5 ist die klassische Methode `Dashlet.show()` entfernt. Dort nutzt man den `IFrameDashlet` mit einer eigenen Inhaltsseite oder eine statische HTML-Seite im Widget „Custom URL“. Beides steht im Abschnitt „CMK 2.5“ am Ende, funktionierende Beispiele liegen unter [`dashlets/`](../dashlets/).
+> **Hinweis Checkmk 2.5:** Abschnitt 2 und 3 gelten für 2.3 und 2.4. In 2.5 ist die klassische Methode `Dashlet.show()` entfernt. Dort nutzt man den `IFrameDashlet` mit einer eigenen Inhaltsseite oder eine statische HTML-Seite im Widget „Custom URL“. Beides steht im Abschnitt „CMK 2.5“ am Ende, funktionierende Beispiele liegen unter [`dashboards/`](../../dashboards/).
 
 ### 3. Minimalbeispiel – Eigenes Dashlet (Checkmk 2.3/2.4)
 
@@ -195,15 +195,15 @@ Danach:
 
 ### 7. Community-Beispiele (CMK-exchange)
 
-https://github.com/bh2005/CMK-exchange/tree/main/dashlets
+https://github.com/bh2005/CMK-exchange/tree/main/dashboards
 
 Enthält aktuell diese Beispiele (alle für Checkmk 2.5):
 
 | Ordner | Technik | Zweck |
 |---|---|---|
-| [`UniversalLink/`](../dashlets/UniversalLink/) | `IFrameDashlet` + eigene Inhaltsseite | Link, Button oder Kachel zu einem Dashboard, einer View oder einer URL |
-| [`TimeRangeSelector/`](../dashlets/TimeRangeSelector/) | statische HTML-Seite im Widget „Custom URL“ | Knopfleiste, die alle Graphen des Dashboards auf einen Zeitraum setzt |
-| [`TimeRangeSelectorJumpList/`](../dashlets/TimeRangeSelectorJumpList/) | wie oben, mit Dropdown | zusätzlich Sprung zu Dashboard-Abschnitten |
+| [`UniversalLink/`](../../dashboards/UniversalLink/) | `IFrameDashlet` + eigene Inhaltsseite | Link, Button oder Kachel zu einem Dashboard, einer View oder einer URL |
+| [`TimeRangeSelector/`](../../dashboards/TimeRangeSelector/) | statische HTML-Seite im Widget „Custom URL“ | Knopfleiste, die alle Graphen des Dashboards auf einen Zeitraum setzt |
+| [`TimeRangeSelectorJumpList/`](../../dashboards/TimeRangeSelectorJumpList/) | wie oben, mit Dropdown | zusätzlich Sprung zu Dashboard-Abschnitten |
 
 → Als Vorlage geeignet. Welche Technik passt, steht im Abschnitt „CMK 2.5“ weiter unten.
 
@@ -256,8 +256,8 @@ Für eigene HTML-Visualisierungen in CMK 2.5:
 
 | Muster | Aufbau | Beispiel |
 |---|---|---|
-| **Statische HTML-Seite im Widget „Custom URL“** | Datei nach `~/local/share/check_mk/web/htdocs/<name>.html`, im Dashboard als URL-Widget einbinden. Die Seite läuft im iframe auf derselben Site und kann auf das umgebende Dashboard zugreifen. Kein Python, kein Neustart nötig. | [`TimeRangeSelector/`](../dashlets/TimeRangeSelector/) |
-| **`IFrameDashlet` + Inhaltsseite** | Zwei Dateien: das Dashlet unter `cmk/gui/plugins/dashboard/` und eine Seite unter `web/plugins/pages/`, die den Inhalt liefert. Die Konfiguration läuft über URL-Parameter. | [`UniversalLink/`](../dashlets/UniversalLink/) |
+| **Statische HTML-Seite im Widget „Custom URL“** | Datei nach `~/local/share/check_mk/web/htdocs/<name>.html`, im Dashboard als URL-Widget einbinden. Die Seite läuft im iframe auf derselben Site und kann auf das umgebende Dashboard zugreifen. Kein Python, kein Neustart nötig. | [`TimeRangeSelector/`](../../dashboards/TimeRangeSelector/) |
+| **`IFrameDashlet` + Inhaltsseite** | Zwei Dateien: das Dashlet unter `cmk/gui/plugins/dashboard/` und eine Seite unter `web/plugins/pages/`, die den Inhalt liefert. Die Konfiguration läuft über URL-Parameter. | [`UniversalLink/`](../../dashboards/UniversalLink/) |
 
 Das erste Muster ist das einfachere und robustere. Es braucht nur Zugriff auf `window.parent` und ändert sich nicht mit der Python-API.
 

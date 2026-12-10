@@ -3,7 +3,7 @@
 
 Dieses Paket bietet eine  Integration für **Extreme Networks CloudIQ**. Es überwacht sowohl die globale Cloud-Instanz als auch alle verwalteten Access Points (APs) mithilfe der XIQ REST-API.
 
-**Repository:** [bh2005/CMK-exchange](https://www.google.com/search?q=https://github.com/bh2005/CMK-exchange/tree/main/special_agents/ExtremeCloud-XIQ)
+**Repository:** [bh2005/CMK-exchange](https://github.com/bh2005/CMK-exchange/tree/main/netzwerk/ExtremeCloud-XIQ)
 
 ## Highlights
 
