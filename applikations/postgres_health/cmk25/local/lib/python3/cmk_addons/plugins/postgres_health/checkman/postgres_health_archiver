@@ -1,0 +1,22 @@
+title: PostgreSQL Health: WAL-Archivierung
+agents: linux
+catalog: app/postgresql
+license: GPLv2
+distribution: check_mk
+description:
+ Prüft, ob die Archivierung der Transaktionsprotokolle funktioniert. Schlägt sie fehl, ist
+ keine Wiederherstellung auf einen beliebigen Zeitpunkt möglich, und die Platte läuft voll.
+
+ {CRIT}, wenn der letzte Versuch fehlgeschlagen ist. {WARN}, wenn die Archivierung seit der
+ Erkennung abgeschaltet wurde. Standard für wartende WAL-Dateien: {WARN} ab 10, {CRIT} ab 50.
+ Änderbar mit der Regel {PostgreSQL Health: WAL archive}.
+
+ Die Daten liefert der Spezialagent (Regel {PostgreSQL Health}, läuft auf dem Checkmk-Server)
+ oder das Agentenplugin {postgres_health} auf dem Datenbankserver. Das mitgelieferte
+ {mk_postgres} wird dafür nicht benötigt. Voraussetzung ist PostgreSQL 12 oder neuer.
+
+item:
+ Der Port der PostgreSQL-Instanz.
+
+discovery:
+ Ein Service je Instanz mit eingeschaltetem {archive_mode}.

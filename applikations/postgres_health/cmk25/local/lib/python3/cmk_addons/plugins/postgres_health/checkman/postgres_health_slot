@@ -1,0 +1,23 @@
+title: PostgreSQL Health: Replikations-Slot
+agents: linux
+catalog: app/postgresql
+license: GPLv2
+distribution: check_mk
+description:
+ Ein Replikations-Slot sorgt dafür, dass der Server Transaktionsprotokolle (WAL) aufhebt,
+ bis der Empfänger sie abgeholt hat. Ein verwaister Slot füllt deshalb nach und nach die
+ Platte.
+
+ {WARN}, wenn der Slot inaktiv ist. {CRIT}, wenn benötigtes WAL verloren ist oder der Slot
+ nicht mehr existiert. Standard für das zurückgehaltene WAL: {WARN} ab 1 GiB, {CRIT} ab
+ 5 GiB. Änderbar mit der Regel {PostgreSQL Health: Replication slot}.
+
+ Die Daten liefert der Spezialagent (Regel {PostgreSQL Health}, läuft auf dem Checkmk-Server)
+ oder das Agentenplugin {postgres_health} auf dem Datenbankserver. Das mitgelieferte
+ {mk_postgres} wird dafür nicht benötigt. Voraussetzung ist PostgreSQL 12 oder neuer.
+
+item:
+ Port und Name des Slots, getrennt durch einen Schrägstrich.
+
+discovery:
+ Ein Service je Replikations-Slot. Temporäre Slots werden ausgelassen.

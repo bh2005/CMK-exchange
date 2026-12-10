@@ -1,0 +1,26 @@
+title: PostgreSQL Health: Transaction-ID-Wraparound
+agents: linux
+catalog: app/postgresql
+license: GPLv2
+distribution: check_mk
+description:
+ PostgreSQL nummeriert Transaktionen mit 32 Bit. Werden alte Einträge nicht rechtzeitig
+ eingefroren (Autovacuum), gehen die Nummern aus, und der Server nimmt keine Änderungen
+ mehr an.
+
+ Der Check zeigt, welcher Anteil bis zu dieser Grenze bei der ältesten Datenbank verbraucht
+ ist. Standard: {WARN} ab 50 %, {CRIT} ab 70 %. Bis etwa 10 % ist normal. Änderbar mit der
+ Regel {PostgreSQL Health: Wraparound}.
+
+ Steigt der Wert, läuft Autovacuum nicht hinterher oder wird durch lange Transaktionen oder
+ verwaiste Replikations-Slots blockiert.
+
+ Die Daten liefert der Spezialagent (Regel {PostgreSQL Health}, läuft auf dem Checkmk-Server)
+ oder das Agentenplugin {postgres_health} auf dem Datenbankserver. Das mitgelieferte
+ {mk_postgres} wird dafür nicht benötigt. Voraussetzung ist PostgreSQL 12 oder neuer.
+
+item:
+ Der Port der PostgreSQL-Instanz.
+
+discovery:
+ Ein Service je Instanz.

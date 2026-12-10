@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Checkmk-Spezialagent: PostgreSQL Health ueber das Netz, vom Checkmk-Server aus.
+
+Nutzt die Abfragen des Agentenplugins (local/share/check_mk/agents/plugins/postgres_health) und braucht das
+Programm psql auf dem Checkmk-Server. Das Passwort kommt aus dem Passwortspeicher und wird psql nur als
+Umgebungsvariable mitgegeben.
+
+Mit --builtin liefert er zusaetzlich die Sektionen des mitgelieferten Agentenplugins mk_postgres (Locks, Sessions,
+Verbindungen, ...), so dass die eingebauten Checks ohne Installation auf dem Datenbankserver laufen. Dazu wird
+mk_postgres.py aus der Site geladen und nur der Aufruf von psql ersetzt.
+"""
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shlex
+import subprocess
+import sys
+import time
+
+from cmk.password_store.v1_unstable import parser_add_secret_option, resolve_secret_option
+
+
+def load_module(name, relative_path):
+    path = os.path.join(os.environ.get("OMD_ROOT", ""), relative_path)
+    loader = importlib.machinery.SourceFileLoader(name, path)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    sys.dont_write_bytecode = True
+    loader.exec_module(module)
+    return module
+
+
+def builtin_sections(mk, args, port):
+    """Dieselben Sektionen wie mk_postgres, ohne die beiden, die die Prozessliste des Servers brauchen."""
+
+    class Remote(mk.PostgresLinux):
+        def run_sql_as_db_user(self, sql_cmd, extra_args="", field_sep=";", quiet=True, rows_only=True,
+                               mixed_cmd=False):
+            cmd = [args.psql, "-X", "-w", "-A", "-0", "-F", field_sep, "-h", args.host, "-p", port,
+                   "-U", args.user, "-d", args.database] + shlex.split(extra_args)
+            cmd += (["-q"] if quiet else []) + (["-t"] if rows_only else [])
+            try:
+                p = subprocess.run(cmd, input=sql_cmd.encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   timeout=float(args.builtin_timeout), cwd="/")
+            except subprocess.TimeoutExpired:
+                sys.stderr.write("Port %s: Zeitueberschreitung bei einer Abfrage\n" % port)
+                return ""
+            if p.returncode != 0:
+                sys.stderr.write("Port %s: %s\n" % (port, p.stderr.decode("utf-8", "replace").strip()[:300]))
+            return mk._sanitize_sql_query(p.stdout)
+
+    pg = Remote(args.user, args.psql, {"name": port, "pg_user": args.user, "pg_port": port,
+                                       "pg_database": args.database}, [])
+    start = time.time()
+    try:
+        version = pg.get_server_version()
+    except (mk.PostgresPsqlError, ValueError, IndexError):
+        return  # keine Verbindung: das meldet der Service "PostgreSQL <port> Health"
+    conn_time = time.time() - start
+    databases = [d for d in pg.get_databases() if d]
+    database_text = "[databases_start]\n%s\n[databases_end]\n" % "\n".join(databases)
+    instance = "[[[%s]]]" % port
+
+    def section(header, body, with_databases=True):
+        if body:
+            print("<<<%s>>>\n%s\n%s%s" % (header, instance, database_text if with_databases else "", body))
+
+    row, idle = pg.get_condition_vars(version)
+    section("postgres_sessions", pg.get_sessions(row, idle), False)
+    section("postgres_stat_database:sep(59)", pg.get_stat_database(), False)
+    section("postgres_locks:sep(59)", pg.get_locks())
+    section("postgres_query_duration:sep(59)", pg.get_query_duration(version))
+    section("postgres_connections:sep(59)", pg.get_connections())
+    section("postgres_stats:sep(59)", pg.get_stats(databases))
+    section("postgres_conn_time", "%.3f" % conn_time, False)
+    if not args.no_bloat:
+        section("postgres_bloat:sep(59)", pg.get_bloat(databases, version))
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Checkmk special agent: PostgreSQL Health")
+    parser.add_argument("--host", required=True, help="Datenbankserver")
+    parser.add_argument("--port", default="5432", help="ein Port oder mehrere, durch Komma getrennt")
+    parser.add_argument("--user", required=True, help="Datenbankbenutzer")
+    parser.add_argument("--database", default="postgres")
+    parser.add_argument("--no-sequences", action="store_true", help="Sequenzen nicht pruefen")
+    parser.add_argument("--timeout", default="20", help="Sekunden je Abfrage")
+    parser.add_argument("--psql", default="psql", help="Pfad zu psql")
+    parser.add_argument("--builtin", action="store_true", help="auch Daten fuer die eingebauten PostgreSQL-Checks")
+    parser.add_argument("--no-bloat", action="store_true", help="mit --builtin: Bloat nicht abfragen")
+    parser.add_argument("--builtin-timeout", default="30", help="Sekunden je Abfrage mit --builtin")
+    parser_add_secret_option(parser, long="--password", help="Passwort", required=True)
+    args = parser.parse_args()
+
+    collector = load_module("postgres_health_collector", "local/share/check_mk/agents/plugins/postgres_health")
+    os.environ["PGPASSWORD"] = resolve_secret_option(args, "password").reveal()
+    os.environ.setdefault("PGCONNECT_TIMEOUT", "10")
+    cfg = dict(collector.DEFAULTS, os_user="", host=args.host, db_user=args.user, database=args.database,
+               psql=args.psql, timeout_s=args.timeout, sequences="no" if args.no_sequences else "yes")
+
+    print("<<<postgres_health:sep(0)>>>")
+    ports = args.port.replace(",", " ").split()
+    for port in ports:
+        print(json.dumps(collector.Instance(cfg, port).collect(), separators=(",", ":")))
+
+    if args.builtin:
+        sys.stdout.flush()
+        # begrenzt die Last auf dem Datenbankserver, falls eine Abfrage zu lange laeuft
+        os.environ["PGOPTIONS"] = "-c statement_timeout=%d" % (float(args.builtin_timeout) * 1000)
+        mk = load_module("mk_postgres", "share/check_mk/agents/plugins/mk_postgres.py")
+        for port in ports:
+            builtin_sections(mk, args, port)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

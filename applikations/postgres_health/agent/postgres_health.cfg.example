@@ -1,0 +1,14 @@
+# /etc/check_mk/postgres_health.cfg  -  ohne Datei gelten die Werte unten
+[postgres]
+os_user = postgres      # Laeuft der Agent als root, wird psql als dieser Benutzer gestartet (peer-Anmeldung)
+port = 5432             # mehrere Instanzen: 5432, 5433
+database = postgres     # Datenbank fuer die Verbindung
+sequences = yes         # Sequenzen aller Datenbanken pruefen
+timeout_s = 20          # je Abfrage
+
+# Nur bei Anmeldung ueber TCP (Passwort in ~/.pgpass des os_user, nie in dieser Datei):
+# host = 127.0.0.1
+# db_user = monitoring  # braucht die Rolle pg_monitor
+
+# psql liegt nicht im Pfad:
+# psql = /usr/lib/postgresql/17/bin/psql

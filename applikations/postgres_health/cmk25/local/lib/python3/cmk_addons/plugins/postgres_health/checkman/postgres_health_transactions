@@ -1,0 +1,25 @@
+title: PostgreSQL Health: Lange Transaktionen
+agents: linux
+catalog: app/postgresql
+license: GPLv2
+distribution: check_mk
+description:
+ Offene Transaktionen halten Sperren und verhindern, dass Autovacuum aufräumt. Der Check
+ zeigt die längste Verbindung im Zustand {idle in transaction}, die älteste laufende
+ Transaktion und die älteste vorbereitete Transaktion.
+
+ Standard: {idle in transaction} {WARN} ab 5 Minuten, {CRIT} ab 30 Minuten. Transaktion
+ {WARN} ab 1 Stunde, {CRIT} ab 4 Stunden. Vorbereitete Transaktion {WARN} ab 10 Minuten,
+ {CRIT} ab 1 Stunde. Änderbar mit der Regel {PostgreSQL Health: Transactions}.
+
+ Die betroffene Verbindung findet man in der Sicht {pg_stat_activity}.
+
+ Die Daten liefert der Spezialagent (Regel {PostgreSQL Health}, läuft auf dem Checkmk-Server)
+ oder das Agentenplugin {postgres_health} auf dem Datenbankserver. Das mitgelieferte
+ {mk_postgres} wird dafür nicht benötigt. Voraussetzung ist PostgreSQL 12 oder neuer.
+
+item:
+ Der Port der PostgreSQL-Instanz.
+
+discovery:
+ Ein Service je Instanz.

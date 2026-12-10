@@ -1,0 +1,27 @@
+title: PostgreSQL Health: Replikation
+agents: linux
+catalog: app/postgresql
+license: GPLv2
+distribution: check_mk
+description:
+ Auf einem Primary: Prüft, ob die bei der Service-Erkennung vorhandenen Standbys noch
+ verbunden sind, und wie weit sie zurückliegen. Auf einem Standby: Prüft, ob er vom Primary
+ empfängt, und wie weit das Einspielen zurückliegt.
+
+ {CRIT}, wenn ein bekannter Standby fehlt oder der Standby nicht empfängt. {WARN}, wenn sich
+ die Rolle seit der Erkennung geändert hat. Standard für den Rückstand: {WARN} ab 60 Sekunden
+ oder 100 MiB, {CRIT} ab 5 Minuten oder 1 GiB. Änderbar mit der Regel
+ {PostgreSQL Health: Replication}.
+
+ Nach einem gewollten Umbau die Service-Erkennung neu ausführen und die Parameter
+ übernehmen.
+
+ Die Daten liefert der Spezialagent (Regel {PostgreSQL Health}, läuft auf dem Checkmk-Server)
+ oder das Agentenplugin {postgres_health} auf dem Datenbankserver. Das mitgelieferte
+ {mk_postgres} wird dafür nicht benötigt. Voraussetzung ist PostgreSQL 12 oder neuer.
+
+item:
+ Der Port der PostgreSQL-Instanz.
+
+discovery:
+ Ein Service je Instanz, die Standbys hat oder selbst Standby ist.
