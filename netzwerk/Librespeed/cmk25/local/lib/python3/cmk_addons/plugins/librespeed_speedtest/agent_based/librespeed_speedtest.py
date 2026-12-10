@@ -22,7 +22,7 @@ from cmk.agent_based.v2 import (
     check_levels,
 )
 
-MAX_AGE_S = 20 * 60  # Messung aelter als 20 Minuten gilt als veraltet (Takt: 5 Minuten)
+MAX_AGE_S = 20 * 60  # Messung aelter als 20 Minuten gilt als veraltet; bei laengerem Takt: 2 Takte + 10 Minuten
 
 Section = Mapping[str, Any]
 
@@ -69,10 +69,16 @@ def check_librespeed_speedtest(params: Mapping[str, Any], section: Section) -> C
         yield Result(state=State.UNKNOWN, summary=f"Ausgabe des Agent-Plugins nicht lesbar ({section['error']})")
         return
 
+    name = str(server).rsplit(":", 1)[0]  # ohne Port
+    via = " (über Proxy)" if section.get("proxy") else ""
+    yield Result(state=State.OK, summary=f"Server: {name}{via}")
+
     ts = section.get("ts")
     if isinstance(ts, (int, float)):
         age = time.time() - ts
-        if age > MAX_AGE_S:
+        interval = section.get("interval_s")
+        max_age = max(MAX_AGE_S, 2 * interval + 600) if isinstance(interval, (int, float)) else MAX_AGE_S
+        if age > max_age:
             yield Result(state=State.WARN, summary=f"Messung veraltet ({int(age // 60)} Minuten alt)")
 
     mbit = lambda v: f"{v:.1f} Mbit/s"  # noqa: E731
@@ -109,7 +115,7 @@ def check_librespeed_speedtest(params: Mapping[str, Any], section: Section) -> C
             boundaries=(0, 100),
         )
 
-    yield Result(state=State.OK, notice=f"Server: {server}, Streams: {section.get('streams', '?')}")
+    yield Result(state=State.OK, notice=f"Ziel: {server}, Streams: {section.get('streams', '?')}")
 
 
 check_plugin_librespeed_speedtest = CheckPlugin(

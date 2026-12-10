@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Checkmk-Agentenplugin: reale Geschwindigkeit eines Standorts zu einem LibreSpeed-Server.
 
-Misst per HTTP (Port 80, ohne TLS, ohne Proxy) gegen einen eigenen LibreSpeed-Server:
+Misst gegen einen LibreSpeed-Server, standardmaessig per HTTP ohne Proxy (eigener Server), optional per
+HTTPS (https = yes) und ueber einen HTTP-Proxy (proxy = host:port), z. B. fuer oeffentliche Server:
     Download  GET  /backend/garbage.php?ckSize=<MB>   (Zufallsdaten, Bytes werden beim Empfang gezaehlt)
     Upload    POST /backend/empty.php                 (Body = Zufallsbytes, kleiner Sendepuffer)
     Latenz    GET  /backend/empty.php                 (Keep-Alive, Median), Jitter, Verlust
@@ -28,6 +29,7 @@ import json
 import os
 import random
 import socket
+import ssl
 import statistics
 import sys
 import threading
@@ -35,7 +37,9 @@ import time
 
 DEFAULTS = {
     "server": "",
-    "port": "80",
+    "port": "",
+    "https": "no",
+    "proxy": "",
     "path": "/backend",
     "streams": "3",
     "duration_s": "5",
@@ -50,10 +54,21 @@ LOCK_PATH = "/var/lib/check_mk_agent/librespeed_speedtest.lock"
 
 
 def load_config(path):
-    cp = configparser.ConfigParser(defaults=DEFAULTS, interpolation=None)
+    cp = configparser.ConfigParser(defaults=DEFAULTS, interpolation=None, inline_comment_prefixes=("#",))
     cp.read(path)
     sec = cp["speedtest"] if cp.has_section("speedtest") else cp["DEFAULT"]
     return sec
+
+
+def parse_proxy(value):
+    """'host:port' oder 'http://host:port/' -> (host, port); leer -> None. Ohne Anmeldung."""
+    value = value.strip()
+    if not value:
+        return None
+    host, _, port = value.split("://")[-1].rstrip("/").rpartition(":")
+    if not host or not port.isdigit():
+        raise ValueError("proxy muss host:port sein, nicht %r" % value)
+    return host, int(port)
 
 
 def fnum(sec, key):
@@ -72,8 +87,13 @@ def set_stop(state):
 class Measure:
     def __init__(self, cfg):
         self.host = cfg.get("server")
-        self.port = int(cfg.get("port"))
+        self.https = cfg.get("https").strip().lower() in ("yes", "true", "on", "1")
+        self.port = int(cfg.get("port").strip() or (443 if self.https else 80))
+        self.proxy = parse_proxy(cfg.get("proxy"))
         self.path = cfg.get("path").rstrip("/")
+        # Ein HTTP-Proxy erwartet ohne TLS die vollstaendige URL in der Anfragezeile
+        if self.proxy and not self.https:
+            self.path = "http://%s:%d%s" % (self.host, self.port, self.path)
         self.timeout = float(cfg.get("timeout_s"))
         self.streams = max(1, int(cfg.get("streams")))
         self.duration = float(cfg.get("duration_s"))
@@ -82,7 +102,13 @@ class Measure:
         self.ping_count = max(3, int(cfg.get("ping_count")))
 
     def conn(self):
-        return http.client.HTTPConnection(self.host, self.port, timeout=self.timeout)
+        host, port = self.proxy or (self.host, self.port)
+        if not self.https:
+            return http.client.HTTPConnection(host, port, timeout=self.timeout)
+        c = http.client.HTTPSConnection(host, port, timeout=self.timeout, context=ssl.create_default_context())
+        if self.proxy:
+            c.set_tunnel(self.host, self.port)              # CONNECT, TLS endet erst beim Zielserver
+        return c
 
     # ---- Latenz / Jitter / Verlust ----------------------------------------------------------
     def ping(self):
@@ -248,6 +274,12 @@ def main():
         print(json.dumps({"ts": int(time.time()), "error": "no_server"}))
         return 0
     out = {"ts": int(time.time()), "server": "%s:%s" % (m.host, m.port), "streams": m.streams}
+    if m.proxy:
+        out["proxy"] = "%s:%d" % m.proxy
+    # Takt = Name des Agent-Unterordners (plugins/3600), damit der Check das erlaubte Alter kennt
+    folder = os.path.basename(os.path.dirname(os.path.abspath(__file__)))
+    if folder.isdigit():
+        out["interval_s"] = int(folder)
     p = m.ping()
     if p is None:
         out["error"] = "unreachable"

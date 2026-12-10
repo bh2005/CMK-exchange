@@ -1,8 +1,10 @@
 # /etc/check_mk/librespeed_speedtest.cfg  -  nur 'server' ist Pflicht, alles andere optional
 [speedtest]
-server = speedtest.example.com    # Pflicht: Adresse des eigenen LibreSpeed-Servers (Host oder IP), HTTP
-port = 80
+server = speedtest.example.com    # Pflicht: Adresse des LibreSpeed-Servers (Host oder IP, ohne http://)
 path = /backend
+# port = 80                      # Standard: 80, mit https = yes 443
+# https = yes                    # TLS, Zertifikat wird gegen den System-Zertifikatsspeicher geprueft
+# proxy = proxy.example.com:8080 # HTTP-Proxy ohne Anmeldung
 
 # Messlast: Zeit UND Byte-Obergrenze je Richtung, was zuerst erreicht wird, beendet die Messung
 streams = 3                      # parallele Verbindungen (2-4; auf sehr langsamen Leitungen 1-2)

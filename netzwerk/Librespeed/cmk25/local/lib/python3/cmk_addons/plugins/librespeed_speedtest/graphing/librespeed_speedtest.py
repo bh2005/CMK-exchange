@@ -2,7 +2,7 @@
 """Metriken, Perfometer und Graphen fuer "LibreSpeed Speedtest"."""
 from cmk.graphing.v1 import Title, graphs, metrics, perfometers
 
-UNIT_MBIT = metrics.Unit(metrics.DecimalNotation("Mbit/s"))
+UNIT_MBIT = metrics.Unit(metrics.DecimalNotation("Mbit/s"), metrics.StrictPrecision(0))  # kurz, passt ins Perfometer
 UNIT_MS = metrics.Unit(metrics.DecimalNotation("ms"))
 
 metric_speedtest_download = metrics.Metric(
@@ -17,10 +17,15 @@ metric_speedtest_loss = metrics.Metric(
     name="speedtest_loss", title=Title("Verlust"), unit=metrics.Unit(metrics.DecimalNotation("%")),
     color=metrics.Color.RED)
 
-perfometer_librespeed_speedtest = perfometers.Perfometer(
+_SPEED_RANGE = perfometers.FocusRange(perfometers.Closed(0), perfometers.Open(1000))
+
+# Gestapelt: Download oben, Upload unten
+perfometer_librespeed_speedtest = perfometers.Stacked(
     name="librespeed_speedtest",
-    focus_range=perfometers.FocusRange(perfometers.Closed(0), perfometers.Open(1000)),
-    segments=["speedtest_download"],
+    upper=perfometers.Perfometer(
+        name="librespeed_speedtest_download", focus_range=_SPEED_RANGE, segments=["speedtest_download"]),
+    lower=perfometers.Perfometer(
+        name="librespeed_speedtest_upload", focus_range=_SPEED_RANGE, segments=["speedtest_upload"]),
 )
 
 graph_speedtest_bandwidth = graphs.Graph(

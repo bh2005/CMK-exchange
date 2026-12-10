@@ -1,6 +1,6 @@
 # LibreSpeed Speedtest für Checkmk
 
-Misst alle 5 Minuten die **reale Geschwindigkeit eines Standorts** zu einem eigenen
+Misst regelmäßig die **reale Geschwindigkeit eines Standorts** zu einem eigenen oder öffentlichen
 [LibreSpeed](https://github.com/librespeed/speedtest)-Server und zeigt sie in Checkmk als Service
 **LibreSpeed Speedtest**: Download, Upload, Latenz, Jitter und Verlust, mit Graphen und Schwellen in der GUI.
 
@@ -29,12 +29,12 @@ LibreSpeed-Webclient.
 
 ### Variante A: MKP (empfohlen)
 
-`mkp/librespeed_speedtest-1.0.0.mkp` enthält Check, Regelwerk, Graphen, Hilfeseite **und** das Agentenplugin
+`mkp/librespeed_speedtest-1.1.0.mkp` enthält Check, Regelwerk, Graphen, Hilfeseite **und** das Agentenplugin
 (unter `agents/plugins/`, kann mit der Agent-Bakery verteilt werden).
 
 ```bash
 # als Site-Benutzer auf dem Checkmk-Server
-mkp add librespeed_speedtest-1.0.0.mkp
+mkp add librespeed_speedtest-1.1.0.mkp
 mkp enable librespeed_speedtest
 omd restart automation-helper    # neue Plugins sichtbar machen
 ```
@@ -89,14 +89,26 @@ Das ist das Standardlayout des LibreSpeed-Webclients (Pfad über `path` einstell
 * Der Upload zählt Bytes beim Senden mit kleinem Sendepuffer (64 KB), damit die Leitung und nicht der Puffer gemessen wird.
 * Eine Sperrdatei verhindert zwei gleichzeitige Läufe. Eine zufällige Startverzögerung (`start_delay_max_s`) verteilt
   Messungen vieler Standorte über die Zeit.
-* Messung über **HTTP ohne TLS und ohne Proxy** (absichtlich: kein Handshake-Anteil, keine Proxy-Pufferung).
+* Messung standardmäßig über **HTTP ohne TLS und ohne Proxy** (absichtlich: kein Handshake-Anteil, keine Proxy-Pufferung). Für die Internet-Geschwindigkeit siehe unten.
+
+### Gegen einen öffentlichen Server messen (HTTPS, Proxy)
+
+```ini
+[speedtest]
+server = speedtest.example.net
+path = /backend
+https = yes
+proxy = proxy.example.com:8080   # nur falls nötig
+```
+
+Über einen Proxy misst der Check den Weg, den auch die Benutzer nehmen, nicht die reine Leitung. Öffentliche Server (Liste auf [librespeed.org](https://librespeed.org/)) werden freiwillig betrieben: Plugin dafür nach `plugins/3600` (stündlich) statt `plugins/300` legen. Je Host läuft ein Messziel.
 
 ## Dateien
 
 | Pfad | Zweck |
 | --- | --- |
-| `mkp/librespeed_speedtest-1.0.0.mkp` | fertiges Paket (Checkmk 2.5) |
-| `screenshots/service.png` | Service-Ansicht (Hostname und Server-IP unkenntlich gemacht) |
+| `mkp/librespeed_speedtest-1.1.0.mkp` | fertiges Paket (Checkmk 2.5) |
+| `screenshots/service.png` | Service-Ansicht, Messung gegen einen öffentlichen Server (Hostname unkenntlich gemacht) |
 | `agent/librespeed_speedtest.py` | Agentenplugin (Messung, JSON-Sektion `librespeed_speedtest`) |
 | `agent/librespeed_speedtest.cfg.example` | Beispielkonfiguration (`/etc/check_mk/librespeed_speedtest.cfg`) |
 | `agent/install.sh` | Installer für den Standort-Server |
@@ -106,6 +118,16 @@ Das ist das Standardlayout des LibreSpeed-Webclients (Pfad über `path` einstell
 
 * Geschrieben für Checkmk **2.5** (Check API v2, Rulesets/Graphing API v1). Getestet mit 2.5.0p18: Plugin-Code
   importiert und die Prüflogik gegen alle Fälle (Schwellen, Server nicht erreichbar, veraltete Messung, unvollständige
-  Messung, kaputte Ausgabe). Auf einer Test-Site installiert, per Discovery gefunden, Regelseite und Graphen in der GUI geprüft. Bisher nur im LAN getestet, noch nicht über eine WAN-Strecke und nicht produktiv ausgerollt.
+  Messung, kaputte Ausgabe). Auf einer Test-Site installiert, per Discovery gefunden, Regelseite und Graphen in der GUI geprüft. Getestet im LAN (HTTP) und gegen öffentliche Server über das Internet (HTTPS mit Proxy), noch nicht produktiv ausgerollt.
 * Nur Linux auf der Messseite. Windows bräuchte eine eigene Variante.
-* Die Messung zeigt die Strecke vom Standort-Server zum LibreSpeed-Server, nicht die Internetanbindung.
+* Die Messung zeigt die Strecke vom Standort-Server zum konfigurierten LibreSpeed-Server. Die Internetanbindung
+  misst sie nur, wenn dieser Server im Internet steht.
+
+## Änderungen
+
+**1.1.0**
+* HTTPS (`https = yes`) und HTTP-Proxy (`proxy = host:port`), damit auch öffentliche Server messbar sind
+* Service-Zusammenfassung nennt den Server
+* Perf-O-Meter zeigt Download (oben) und Upload (unten), Mbit/s ohne Nachkommastellen
+* Längerer Messtakt (z. B. `plugins/3600`) gilt nicht mehr nach 20 Minuten als veraltet
+* Fehler behoben: Kommentare hinter Werten in der Konfigurationsdatei führten zum Absturz
