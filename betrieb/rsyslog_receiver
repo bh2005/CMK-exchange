@@ -1,0 +1,40 @@
+#!/bin/bash
+# Checkmk local check: kommt beim Syslog-Server noch etwas an?
+# Ablage: /usr/lib/check_mk_agent/local/rsyslog_receiver
+LOGDIR=/data/syslog
+AGE_WARN=600      # Sekunden ohne neue Zeile
+AGE_CRIT=900
+FD_WARN=25        # Prozent des Open-Files-Limits
+FD_CRIT=60
+
+# 1) Alter der juengsten Logdatei
+newest=$(find "$LOGDIR" -type f -name '*.log' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -n1)
+if [ -z "$newest" ]; then
+    echo "3 \"Syslog Eingang\" - keine Logdateien unter $LOGDIR gefunden"
+else
+    ts=${newest%% *}; ts=${ts%.*}
+    file=${newest#* }
+    age=$(( $(date +%s) - ts ))
+    [ "$age" -lt 0 ] && age=0
+    state=0
+    [ "$age" -ge "$AGE_WARN" ] && state=1
+    [ "$age" -ge "$AGE_CRIT" ] && state=2
+    echo "$state \"Syslog Eingang\" age=$age;$AGE_WARN;$AGE_CRIT letzte Logzeile vor ${age}s ($(basename "$file"))"
+fi
+
+# 2) Dateihandles und haengende Verbindungen von rsyslogd
+pid=$(pidof -s rsyslogd)
+if [ -z "$pid" ]; then
+    echo "2 \"Rsyslog Filehandles\" - rsyslogd laeuft nicht"
+else
+    fds=$(ls "/proc/$pid/fd" 2>/dev/null | wc -l)
+    limit=$(awk '/^Max open files/ {print $4}' "/proc/$pid/limits")
+    cw=$(ss -tanp state close-wait 2>/dev/null | grep -c "pid=$pid,")
+    pct=$(( fds * 100 / limit ))
+    warn=$(( limit * FD_WARN / 100 ))
+    crit=$(( limit * FD_CRIT / 100 ))
+    state=0
+    [ "$pct" -ge "$FD_WARN" ] && state=1
+    [ "$pct" -ge "$FD_CRIT" ] && state=2
+    echo "$state \"Rsyslog Filehandles\" fds=$fds;$warn;$crit|close_wait=$cw $fds von $limit belegt (${pct}%), CLOSE-WAIT: $cw"
+fi
