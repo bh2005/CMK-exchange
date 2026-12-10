@@ -106,6 +106,6 @@ Das ist das Standardlayout des LibreSpeed-Webclients (Pfad über `path` einstell
 
 * Geschrieben für Checkmk **2.5** (Check API v2, Rulesets/Graphing API v1). Getestet mit 2.5.0p18: Plugin-Code
   importiert und die Prüflogik gegen alle Fälle (Schwellen, Server nicht erreichbar, veraltete Messung, unvollständige
-  Messung, kaputte Ausgabe). Auf einer Test-Site installiert, per Discovery gefunden und über die Kommandozeile geprüft (`cmk -nv`). **Noch nicht** per GUI erprobt (Regelseite, Graphen, Perfometer) und nicht produktiv ausgerollt.
+  Messung, kaputte Ausgabe). Auf einer Test-Site installiert, per Discovery gefunden, Regelseite und Graphen in der GUI geprüft. Bisher nur im LAN getestet, noch nicht über eine WAN-Strecke und nicht produktiv ausgerollt.
 * Nur Linux auf der Messseite. Windows bräuchte eine eigene Variante.
 * Die Messung zeigt die Strecke vom Standort-Server zum LibreSpeed-Server, nicht die Internetanbindung.

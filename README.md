@@ -60,6 +60,19 @@ Special Agent für **Extreme Networks CloudIQ**, getestet in Umgebungen mit mehr
 Aktuelles Paket: `netzwerk/ExtremeCloud-XIQ/mkp/xiq_cloud_agent-0.4.5.mkp`.
 Details in der [Anleitung zum XIQ-Agent](netzwerk/ExtremeCloud-XIQ/README.md).
 
+### LibreSpeed Speedtest
+
+Misst alle 5 Minuten die reale Geschwindigkeit eines Standorts zu einem eigenen
+[LibreSpeed](https://github.com/librespeed/speedtest)-Server.
+
+* Download, Upload, Latenz, Jitter und Verlust in einem Service, mit Graphen
+* Schwellen per Regel in der GUI
+* Agent-Plugin in reinem Python, kein zusätzliches Binary auf den Standort-Servern
+* Zeit und Datenmenge je Messung sind begrenzt
+
+Aktuelles Paket: `netzwerk/Librespeed/mkp/librespeed_speedtest-1.0.0.mkp`.
+Details in der [Anleitung zum LibreSpeed-Plugin](netzwerk/Librespeed/README.md).
+
 ### CVE-Scanner
 
 Läuft direkt auf dem Checkmk-Server und liest die Inventory-Daten aus dem Dateisystem. Es braucht weder HTTP-Aufrufe
@@ -78,6 +91,26 @@ und [Check-Beschreibung](sicherheit/cve-scanner/cmk25/CHECKMK_CHECK.md).
 Der **Zeitraum-Regler** löst ein Problem, das Checkmk selbst nicht löst: Ein Dashboard mit vielen Graphen lässt sich
 nicht mit einem Klick auf einen anderen Zeitraum stellen. Der Regler ist ein einzelnes HTML-Widget ohne Abhängigkeiten.
 Der **Universal-Link** ersetzt die in 2.5 entfernte klassische Dashlet-API durch die `IFrameDashlet`-Schnittstelle.
+
+---
+
+## Hilfsskripte
+
+Kleine Werkzeuge unter [tools/](tools/). Sie sind nicht als Paket gedacht, sondern zum Anpassen.
+
+| Skript | Zweck |
+| --- | --- |
+| [create_plugin_structure.sh](tools/bash/create_plugin_structure.sh) | Legt die Ordnerstruktur für eine neue Erweiterung an |
+| [special_agent_skeleton.sh](tools/bash/special_agent_skeleton.sh) | Erzeugt das Gerüst eines Special Agents für 2.5, mit Vorlage für die Anmeldung |
+| [checkman_from_checks.sh](tools/bash/checkman_from_checks.sh) | Erzeugt Checkman-Seiten aus vorhandenen Checks |
+| [dev_restart_adv.sh](tools/bash/dev_restart_adv.sh) | Startet beim Entwickeln gezielt Dienste neu und leert den Python-Cache |
+| [debug_registration_snapin.py](tools/python/debug_registration_snapin.py) | Zeigt, warum ein Snapin nicht geladen wird |
+| [debug_sophosxg_s2s.py](tools/python/debug_sophosxg_s2s.py) | Prüft, ob ein Check geladen und registriert ist (Beispiel: `sophosxg_s2s`) |
+| [inv_hosts_from_folder.py](tools/python/inv_hosts_from_folder.py) | Liest das HW/SW-Inventory aller Hosts eines Ordners (2.4) |
+| [xiq_create_hosts_from_inventory.py](tools/python/xiq_create_hosts_from_inventory.py) | Legt Switches oder APs aus dem XIQ-Inventory als Hosts an |
+| [password_store_read.py](tools/python/password_store_read.py) | Liest einen Eintrag aus dem Passwortspeicher |
+| [list_redis_db0_contents.py](tools/python/list_redis_db0_contents.py) | Listet den Inhalt einer Redis-Datenbank |
+| [dir_tree_to_md.py](tools/python/dir_tree_to_md.py) | Gibt einen Verzeichnisbaum als Text für die Doku aus |
 
 ---
 
@@ -161,6 +194,7 @@ Regel stehen sie sonst im Klartext auf der Kommandozeile des Agents.
 | Snapins | [guideline_snapin.md](docs/guidelines/guideline_snapin.md) |
 | Benachrichtigungen | [guideline_notifications.md](docs/guidelines/guideline_notifications.md) |
 | Spool-Dateien | [guideline_spool.md](docs/guidelines/guideline_spool.md) |
+
 ### Betriebsanleitungen
 
 Diese beiden Dokumente sind keine Entwicklungsleitfäden, sondern Anleitungen für den Betrieb:
