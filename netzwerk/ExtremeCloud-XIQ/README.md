@@ -57,6 +57,7 @@ Um die APs nicht manuell anlegen zu müssen:
 
 Mit der Option **Piggyback hosts for switches** (standardmäßig aus) meldet der Agent verbundene Switches an die DHM, damit eine DHM-Verbindung fehlende Switches anlegen kann, z. B. als SNMP-Hosts. Ein Gerät wird gemeldet, wenn
 
+* es in XIQ als verbunden gemeldet wird,
 * die XIQ-Gerätefunktion `SWITCH` ist,
 * der Gerätename per DNS auf die von XIQ gemeldete IP-Adresse auflöst und
 * der Name mit `sw-` oder `sw_` beginnt (Groß-/Kleinschreibung egal).
