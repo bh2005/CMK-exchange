@@ -130,6 +130,8 @@ Prüfe, ob die Sektion `<<<cmk_host_attributes:sep(0)>>>` die korrekte `ipaddres
 
 ## 7. Änderungen
 
+Ausführlich: [Changelog.md](Changelog.md).
+
 **0.4.6**
 
 * Neue Option **Piggyback hosts for switches** (siehe Abschnitt 3), Namensmuster `_SWITCH_NAME`.
