@@ -1,11 +1,20 @@
-title: xiq_ap_uptime
+title: XIQ AP Uptime
 agents: piggyback
-catalog: custom/xiq
+catalog: networking/wifi
 license: GPLv2
 distribution: check_mk
 description:
- This check monitors xiq_ap_uptime. Auto-generated man page.
- Please update this description manually.
+ This check monitors the uptime of an ExtremeCloud IQ access point. A short
+ uptime means a recent reboot, so the thresholds are lower limits:
+
+ - {CRIT} if the uptime is below the critical limit (default 1 hour)
+ - {WARN} if the uptime is below the warning limit (default 6 hours)
+ - {UNKNOWN} if XIQ delivers no uptime
+ - {OK} otherwise
+
+ A disconnected AP has no uptime and is reported {OK} here, because the
+ disconnect is already reported by "XIQ AP Status". The limits can be changed
+ with the rule "XIQ AP Uptime – minimum uptime thresholds".
 
 discovery:
- One service is created.
+ One service is created for every AP piggyback host.

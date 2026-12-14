@@ -1,11 +1,13 @@
-title: xiq_active_clients
+title: XIQ active clients inventory
 agents: piggyback
 catalog: custom/xiq
 license: GPLv2
 distribution: check_mk
 description:
- This man page was auto-generated for plugin 'xiq_active_clients'.
- Please update this description manually.
+ This is not a check but an inventory plugin (xiq_inventory_active_clients). It
+ writes the active WiFi clients of an access point to the HW/SW inventory table
+ extreme.clients: MAC, IP, SSID, band, RSSI, SNR, channel, BSSID, OS type, user
+ profile and connection state.
 
 discovery:
- One service or inventory entry is created.
+ No service is created. The data is written to the HW/SW inventory.

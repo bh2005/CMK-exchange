@@ -1,11 +1,12 @@
-title: xiq_neighbors
+title: XIQ LLDP/CDP neighbor inventory
 agents: piggyback
 catalog: custom/xiq
 license: GPLv2
 distribution: check_mk
 description:
- This man page was auto-generated for plugin 'xiq_neighbors'.
- Please update this description manually.
+ This is not a check but an inventory plugin (xiq_inventory_neighbors). It writes
+ the LLDP/CDP neighbors reported by ExtremeCloud IQ to the HW/SW inventory
+ table networking.lldp_infos, one row per local port.
 
 discovery:
- One service or inventory entry is created.
+ No service is created. The data is written to the HW/SW inventory.

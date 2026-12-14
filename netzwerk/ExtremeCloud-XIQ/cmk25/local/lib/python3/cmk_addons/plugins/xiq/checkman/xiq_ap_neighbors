@@ -1,11 +1,20 @@
-title: xiq_ap_neighbors
+title: XIQ AP Neighbors
 agents: piggyback
-catalog: custom/xiq
+catalog: networking/wifi
 license: GPLv2
 distribution: check_mk
 description:
- This check monitors xiq_ap_neighbors. Auto-generated man page.
- Please update this description manually.
+ This check shows the LLDP/CDP neighbors of an ExtremeCloud IQ access point,
+ mostly the switch port the AP is connected to. The summary shows the number
+ of neighbors and the first one (local port, remote device, remote port).
+ The long output lists, for every neighbor, the local port, remote device,
+ remote port, management IP, remote MAC and port description.
+
+ The check is always {OK}, it only documents the connection. The fields shown
+ and the maximum number of neighbors can be configured by parameters.
+
+item:
+ The name of the AP.
 
 discovery:
- One service is created.
+ One service is created for every AP which reports LLDP/CDP neighbors.

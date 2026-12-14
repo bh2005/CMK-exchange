@@ -43,6 +43,7 @@ import sys
 import threading
 import time
 from datetime import datetime
+import socket
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Dict, List, Optional, Tuple, Iterable
 
@@ -73,6 +74,9 @@ def parse_args() -> argparse.Namespace:
     # Disconnected APs: emit piggyback data if last seen within N days
     # (0 = no age limit, -1 = connected APs only)
     p.add_argument("--offline-max-days", type=int, default=30)
+
+    # Switches: emit a piggyback host per connected switch (for the DCD)
+    p.add_argument("--switch-piggyback", action="store_true")
 
     # Multi-device batching for /clients/active
     p.add_argument("--clients-batch-size", type=int, default=10)
@@ -992,6 +996,53 @@ def select_ap_candidates(
     return connected + [dev for _, dev in offline.values()]
 
 
+_SWITCH_NAME = re.compile(r"^sw[-_][A-Za-z0-9._-]+$", re.IGNORECASE)
+
+
+def _resolve_ipv4(name: str) -> Optional[str]:
+    try:
+        return socket.gethostbyname(name)
+    except (OSError, UnicodeError):
+        return None
+
+
+def select_switch_candidates(
+    devices: List[Dict[str, Any]], resolve=_resolve_ipv4
+) -> List[Dict[str, Any]]:
+    """
+    Connected switches which can be created by the DCD. The DCD only takes
+    over the host name, so the name has to resolve in DNS to the address
+    which XIQ reports. One entry per name.
+    """
+    named: Dict[str, Dict[str, Any]] = {}
+    for dev in devices:
+        name = str(dev.get("hostname") or "")
+        if str(dev.get("device_function", "")).upper() != "SWITCH":
+            continue
+        if not dev.get("connected", False) or not dev.get("ip_address"):
+            continue
+        if not _SWITCH_NAME.match(name):
+            continue
+        named.setdefault(name.lower(), dev)
+
+    candidates = list(named.values())
+    with ThreadPoolExecutor(max_workers=32) as pool:
+        addresses = list(pool.map(lambda d: resolve(str(d["hostname"])), candidates))
+    return [d for d, ip in zip(candidates, addresses) if ip == str(d["ip_address"])]
+
+
+def _print_piggy_switch(dev: Dict[str, Any]) -> None:
+    # No check plugin reads this section on purpose: it only announces the
+    # host to the DCD and adds no services or labels to existing switch hosts.
+    print(f"<<<<{dev['hostname']}>>>>")
+    print("<<<xiq_switch_info:sep(124)>>>")
+    print(
+        f"{dev['hostname']}|{dev.get('ip_address', '')}|{dev.get('product_type', '')}|"
+        f"{dev.get('serial_number', '')}"
+    )
+    print("<<<<>>>>")
+
+
 # ---------------------------------------------------------------------
 # Output helpers – print piggyback and H1 sections
 # ---------------------------------------------------------------------
@@ -1296,6 +1347,10 @@ def main():
         sum_clients_5 += ap_5
         sum_clients_6 += ap_6
         sum_clients_total += ap_total
+
+    if args.switch_piggyback:
+        for dev in select_switch_candidates(devices):
+            _print_piggy_switch(dev)
 
     # SUMMARY SECTION (H1)
     print("<<<extreme_summary:sep(124)>>>")

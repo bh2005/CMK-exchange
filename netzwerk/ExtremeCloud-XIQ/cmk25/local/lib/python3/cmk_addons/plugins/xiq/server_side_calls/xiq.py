@@ -32,6 +32,7 @@ class XIQParams(BaseModel):
     timeout: int = 30
     proxy_url: str | None = None
     offline_max_days: int | None = None
+    switch_piggyback: bool = False
 
 
 # ---------------------------------------------------------------------
@@ -59,6 +60,9 @@ def _commands(params: XIQParams, host_config: HostConfig) -> Iterator[SpecialAge
 
     if params.offline_max_days is not None:
         args += ["--offline-max-days", str(params.offline_max_days)]
+
+    if params.switch_piggyback:
+        args.append("--switch-piggyback")
 
     yield SpecialAgentCommand(command_arguments=args)
 

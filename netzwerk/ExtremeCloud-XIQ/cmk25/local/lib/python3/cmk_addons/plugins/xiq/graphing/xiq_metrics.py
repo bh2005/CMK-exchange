@@ -59,7 +59,7 @@ metric_xiq_aps_disconnected = metrics.Metric(
 metric_xiq_clients_total = metrics.Metric(
     name="xiq_clients_total",
     title=metrics.Title("Clients (total)"),
-    unit=metrics.Unit(metrics.DecimalNotation("Clients"), metrics.AutoPrecision(0)),
+    unit=UNIT_COUNTER,
     color=metrics.Color.GREEN,
 )
 

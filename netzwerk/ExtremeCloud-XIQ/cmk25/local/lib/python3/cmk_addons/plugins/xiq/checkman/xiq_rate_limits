@@ -1,13 +1,16 @@
-title: xiq_rate_limits
+title: XIQ API Rate Limits
 agents: piggyback
-catalog: custom/xiq
+catalog: networking/wifi
 license: GPLv2
 distribution: check_mk
 description:
- Shows the remaining API quota of the XIQ account. The value comes from the
- RateLimit header, the quota itself from GET /account/home (7500 per hour is
- assumed if that is not available). WARN below 10 percent, CRIT below 5
- percent remaining. UNKNOWN if XIQ sends no rate limit header.
+ This check shows the remaining API quota of the XIQ account. The value
+ comes from the RateLimit header of the XIQ answers, the size of the quota
+ from GET /account/home (7500 per hour is assumed if that is not available).
+
+ The service is {WARN} if less than 10 percent and {CRIT} if less than 5
+ percent of the quota is remaining. It is {UNKNOWN} if XIQ sends no rate limit
+ header.
 
 discovery:
- One service is created.
+ One service is created on the host running the special agent.

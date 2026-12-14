@@ -1,0 +1,23 @@
+title: XIQ BSSID
+agents: piggyback
+catalog: networking/wifi
+license: GPLv2
+distribution: check_mk
+description:
+ This check shows the BSSID (MAC address) of an SSID on one band of an
+ ExtremeCloud IQ access point, for example to find a client's AP by the BSSID
+ it reports. The long output shows radio name, channel and radio MAC.
+
+ The service is {OK} while the SSID exists on that band, and {WARN} if the SSID
+ is not found any more.
+
+ The services are only created if the discovery rule "XIQ BSSID discovery (SSID and band selection)"
+ selects them: it defines the bands (2.4GHz / 5GHz / 6GHz) and optionally SSID
+ patterns (wildcards, case-insensitive; no pattern means all SSIDs). Without a
+ matching rule no service is created.
+
+item:
+ The SSID and the band, for example Corp 5GHz.
+
+discovery:
+ One service is created for every selected combination of SSID and band.

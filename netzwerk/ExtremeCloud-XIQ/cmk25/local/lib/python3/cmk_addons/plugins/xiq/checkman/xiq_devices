@@ -1,11 +1,14 @@
-title: xiq_devices
+title: XIQ Device inventory
 agents: piggyback
 catalog: custom/xiq
 license: GPLv2
 distribution: check_mk
 description:
- This man page was auto-generated for plugin 'xiq_devices'.
- Please update this description manually.
+ This is not a check but an inventory plugin (xiq_inventory_devices). It writes
+ all devices known in ExtremeCloud IQ to the HW/SW inventory of the host which
+ runs the special agent: access points to extreme.ap, switches to extreme.sw and
+ everything else to extreme.misc, with hostname, serial, MAC, IP, model,
+ software, locations, device function and connection state.
 
 discovery:
- One service or inventory entry is created.
+ No service is created. The data is written to the HW/SW inventory.

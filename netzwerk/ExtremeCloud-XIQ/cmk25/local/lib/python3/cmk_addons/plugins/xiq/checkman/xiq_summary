@@ -1,11 +1,17 @@
-title: xiq_summary
+title: XIQ Summary
 agents: piggyback
-catalog: custom/xiq
+catalog: networking/wifi
 license: GPLv2
 distribution: check_mk
 description:
- This check monitors xiq_summary. Auto-generated man page.
- Please update this description manually.
+ This check shows global statistics of the ExtremeCloud IQ (XIQ) account:
+ the number of access points and the total number of clients, split by
+ band (2.4GHz / 5GHz / 6GHz).
+
+ The long output additionally lists connected and disconnected APs and the
+ number of switches, other devices and all devices known in XIQ. The service
+ is always {OK}, it only provides numbers (and metrics for dashboards).
+ It is created on the host which runs the special agent "ExtremeCloudIQ (XIQ)".
 
 discovery:
- One service is created.
+ One service is created on the host running the special agent.

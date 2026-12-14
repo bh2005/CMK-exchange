@@ -4,17 +4,21 @@ catalog: networking/wifi
 license: GPLv2
 distribution: check_mk
 description:
- This check monitors radio information for ExtremeCloudIQ access points.
- It evaluates per-band (2.4GHz / 5GHz / 6GHz) client counts, observed channels,
- and transmit power values (average and minimum).
+ This check monitors radio information of an ExtremeCloud IQ access point.
+ It evaluates per band (2.4GHz / 5GHz / 6GHz) the client count, the observed
+ channel and the transmit power (average and minimum).
 
- The check state is determined by two independent threshold groups:
+ The state is determined by two independent threshold groups (rule
+ "XIQ Radio Levels – clients and power thresholds"):
 
- - {CRIT} if minimum TX power is <= critical threshold
- - {WARN} if minimum TX power is <= warning threshold
- - {CRIT} if total clients >= critical threshold
- - {WARN} if total clients >= warning threshold
- - {OK}   otherwise
+ - {CRIT} if the minimum TX power is <= the critical threshold
+ - {WARN} if the minimum TX power is <= the warning threshold
+ - {CRIT} if the total clients >= the critical threshold
+ - {WARN} if the total clients >= the warning threshold
+ - {OK} otherwise
+
+item:
+ The radio band, for example 5GHz.
 
 discovery:
- One service is created per detected radio band.
+ One service is created for every radio band of an AP.

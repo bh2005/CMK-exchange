@@ -1,0 +1,16 @@
+title: XIQ API Usage
+agents: piggyback
+catalog: networking/wifi
+license: GPLv2
+distribution: check_mk
+description:
+ This check shows how many calls to the XIQ REST API the last run of the
+ special agent needed: total calls, throttled calls (HTTP 429), errors and the
+ duration of the run. The long output shows the lowest remaining quota seen
+ during the run, the rate limit policy and the ten most used endpoints.
+
+ The service is {WARN} if at least one call was throttled (HTTP 429), otherwise
+ {OK}. See also the check "XIQ API Rate Limits" for the remaining quota.
+
+discovery:
+ One service is created on the host running the special agent.

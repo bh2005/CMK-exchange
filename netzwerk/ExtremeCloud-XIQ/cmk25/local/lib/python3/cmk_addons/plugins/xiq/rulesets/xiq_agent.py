@@ -79,6 +79,22 @@ def _parameter_form_xiq():
                     prefill=DefaultValue(30),
                 ),
             ),
+            "switch_piggyback": DictElement(
+                parameter_form=BooleanChoice(
+                    title=Title("Piggyback hosts for switches"),
+                    help_text=Help(
+                        "Emit a piggyback host for every connected switch whose "
+                        "name resolves in DNS to the address reported by XIQ, "
+                        "so that a DCD connection can create missing switches. "
+                        "Only devices with the function SWITCH and a name starting "
+                        "with sw- or sw_ are considered (fixed pattern). To use "
+                        "another naming scheme, change the constant _SWITCH_NAME "
+                        "(regular expression) in the file libexec/agent_xiq of "
+                        "this package. No services are added to existing hosts."
+                    ),
+                    prefill=DefaultValue(True),
+                ),
+            ),
             "proxy_url": DictElement(
                 parameter_form=String(
                     title=Title("Proxy (optional)"),

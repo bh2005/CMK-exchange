@@ -1,11 +1,16 @@
-title: xiq_ap_clients
+title: XIQ AP Clients
 agents: piggyback
-catalog: custom/xiq
+catalog: networking/wifi
 license: GPLv2
 distribution: check_mk
 description:
- This check monitors xiq_ap_clients. Auto-generated man page.
- Please update this description manually.
+ This check shows the number of WiFi clients connected to an access point,
+ in total and split by band (2.4GHz / 5GHz / 6GHz), and provides them as
+ metrics.
+
+ Without a rule the service is always {OK}. With the rule "XIQ AP Clients – total thresholds" it is
+ {WARN} or {CRIT} if the total number of clients reaches the configured
+ upper limits.
 
 discovery:
- One service is created.
+ One service is created for every AP piggyback host.
