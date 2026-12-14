@@ -19,6 +19,7 @@ das im Alltag gewachsen ist und hier einfach zum Mitnehmen liegt.
 | Erweiterung | Was sie tut | Typ | Checkmk |
 | --- | --- | --- | --- |
 | [**ExtremeCloud-XIQ**](netzwerk/ExtremeCloud-XIQ/) | Access Points, Radios, SSIDs und LLDP-Nachbarn aus Extreme CloudIQ; legt AP-Hosts per Piggyback an | Special Agent (MKP) | 2.4 / 2.5 |
+| [**Topologie-Export (draw.io)**](netzwerk/NVDCT-Topologie-drawio/) | Lädt die LLDP-Topologie aus dem NVDCT als draw.io-Datei herunter: ganzer Standort oder Host plus Ebenen, große Standorte auf mehrere Seiten verteilt | GUI-Seite (MKP) | 2.5 |
 | [**LibreSpeed Speedtest**](netzwerk/Librespeed/) | Misst per Agent-Plugin Download, Upload und Latenz zu einem eigenen LibreSpeed-Server | Agent-Plugin + Check (MKP) | 2.5 |
 
 ### Sicherheit

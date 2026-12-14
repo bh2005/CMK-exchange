@@ -1,0 +1,6 @@
+{
+  "_hinweis": "Kürzel (klein geschrieben) -> Klartext für die Seitennamen des draw.io-Exports. Nach ~/etc/check_mk/topology_drawio_abbrev.json kopieren.",
+  "dc": "Rechenzentrum",
+  "wh": "Lager",
+  "lab": "Labor"
+}
