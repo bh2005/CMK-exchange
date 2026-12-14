@@ -26,14 +26,14 @@ from cmk.agent_based.v2 import (
 )
 
 # ---------------------------------------------------------------------
-# DISCOVERY – single service for AP client summary
+# DISCOVERY - single service for AP client summary
 # ---------------------------------------------------------------------
 def discover_xiq_ap_clients(section: Mapping[str, Any]) -> DiscoveryResult:
     if section:
         yield Service()
 
 # ---------------------------------------------------------------------
-# CHECK – evaluate totals and optional thresholds
+# CHECK - evaluate totals and optional thresholds
 # ---------------------------------------------------------------------
 def _get_levels(params: Mapping[str, Any]) -> Tuple[int | None, int | None]:
     """Return (warn, crit) from parameters."""

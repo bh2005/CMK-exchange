@@ -18,7 +18,7 @@ from cmk.agent_based.v2 import InventoryPlugin, TableRow
 
 
 # ---------------------------------------------------------------------
-# INVENTORY FUNCTION – one row per local-port neighbor
+# INVENTORY FUNCTION - one row per local-port neighbor
 # ---------------------------------------------------------------------
 def inventory_xiq_neighbors(section):
     """

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # =============================================================================
-# Checkmk Agent-based API v2 – XIQ SSID Clients (per SSID on AP piggyback host)
+# Checkmk Agent-based API v2 - XIQ SSID Clients (per SSID on AP piggyback host)
 #
 # Provides:
 #   - One service per SSID visible on the AP piggyback host
@@ -35,7 +35,7 @@ except Exception:
 
 
 # -----------------------------------------------------------------------------
-# DISCOVERY – one service per SSID visible on the AP
+# DISCOVERY - one service per SSID visible on the AP
 # -----------------------------------------------------------------------------
 def discover_xiq_ssids(
     section_xiq_radio_information: Optional[Mapping[str, Any]],
@@ -77,7 +77,7 @@ def discover_xiq_ssids(
 
 
 # -----------------------------------------------------------------------------
-# CHECK – compute SSID client totals, apply thresholds, expose metrics
+# CHECK - compute SSID client totals, apply thresholds, expose metrics
 # -----------------------------------------------------------------------------
 def check_xiq_ssid_clients(
     item: str,
@@ -194,7 +194,7 @@ def check_xiq_ssid_clients(
 
 
 # -----------------------------------------------------------------------------
-# REGISTRATION – bind to ruleset via check_ruleset_name="xiq_ssid_clients"
+# REGISTRATION - bind to ruleset via check_ruleset_name="xiq_ssid_clients"
 # -----------------------------------------------------------------------------
 check_plugin_xiq_ssid_clients = CheckPlugin(
     name="xiq_ssid_clients",

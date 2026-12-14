@@ -22,7 +22,7 @@ from cmk.server_side_calls.v1 import (
 )
 
 # ---------------------------------------------------------------------
-# PARAMETER MODEL – validated rule parameters for the XIQ agent
+# PARAMETER MODEL - validated rule parameters for the XIQ agent
 # ---------------------------------------------------------------------
 class XIQParams(BaseModel):
     url: str = Field(default="https://api.extremecloudiq.com")
@@ -36,7 +36,7 @@ class XIQParams(BaseModel):
 
 
 # ---------------------------------------------------------------------
-# COMMAND TRANSLATION – map rule params to agent CLI arguments
+# COMMAND TRANSLATION - map rule params to agent CLI arguments
 # ---------------------------------------------------------------------
 def _commands(params: XIQParams, host_config: HostConfig) -> Iterator[SpecialAgentCommand]:
     """
@@ -68,7 +68,7 @@ def _commands(params: XIQParams, host_config: HostConfig) -> Iterator[SpecialAge
 
 
 # ---------------------------------------------------------------------
-# REGISTRATION – expose the special agent "xiq" to Checkmk
+# REGISTRATION - expose the special agent "xiq" to Checkmk
 # ---------------------------------------------------------------------
 special_agent_xiq = SpecialAgentConfig(
     name="xiq",

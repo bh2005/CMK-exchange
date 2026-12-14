@@ -19,7 +19,7 @@ import time
 
 
 # ---------------------------------------------------------------------
-# TEXT CLEANING – remove LLDP/CDP decoration patterns
+# TEXT CLEANING - remove LLDP/CDP decoration patterns
 # ---------------------------------------------------------------------
 def _clean_text(v: str) -> str:
     if not v:
@@ -33,7 +33,7 @@ def _clean_text(v: str) -> str:
 
 
 # ---------------------------------------------------------------------
-# MAC NORMALIZATION – robust fix-ups for API irregularities
+# MAC NORMALIZATION - robust fix-ups for API irregularities
 # ---------------------------------------------------------------------
 def format_mac(raw: str) -> str:
     """
@@ -59,7 +59,7 @@ def format_mac(raw: str) -> str:
 
 
 # ---------------------------------------------------------------------
-# BAND NORMALIZATION – map active client record to 2.4GHz/5GHz/6GHz
+# BAND NORMALIZATION - map active client record to 2.4GHz/5GHz/6GHz
 # ---------------------------------------------------------------------
 def norm_band_from_active_client(c: Any) -> str:
     """
@@ -106,7 +106,7 @@ def norm_band_from_active_client(c: Any) -> str:
 
 
 # ---------------------------------------------------------------------
-# UPTIME HELPERS – normalize seconds and format dhms
+# UPTIME HELPERS - normalize seconds and format dhms
 # ---------------------------------------------------------------------
 def _fmt_uptime(seconds: int) -> str:
     s = max(0, int(seconds or 0))
@@ -169,7 +169,7 @@ def _to_int_safe(v: Any, default: int = 0) -> int:
 
 
 # ---------------------------------------------------------------------
-# LOCATION HELPERS – compact leaf from location path
+# LOCATION HELPERS - compact leaf from location path
 # ---------------------------------------------------------------------
 def _shorten_location_to_loc_leaf(loc: str) -> str:
     if not loc:
@@ -188,7 +188,7 @@ def extract_location_leaf(loc: str) -> str:
 
 
 # ---------------------------------------------------------------------
-# CONNECTED NORMALIZATION – boolean from text/numbers
+# CONNECTED NORMALIZATION - boolean from text/numbers
 # ---------------------------------------------------------------------
 def norm_connected(val: Any) -> bool:
     if val is None:

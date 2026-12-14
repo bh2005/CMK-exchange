@@ -25,7 +25,7 @@ from .common import extract_location_leaf, norm_connected
 
 
 # ---------------------------------------------------------------------
-# HELPERS – safe column access
+# HELPERS - safe column access
 # ---------------------------------------------------------------------
 def _col(row: List[str], idx: int, default: str = "") -> str:
     """Return row[idx] if present, else default (keeps inventory robust)."""
@@ -33,7 +33,7 @@ def _col(row: List[str], idx: int, default: str = "") -> str:
 
 
 # ---------------------------------------------------------------------
-# INVENTORY FUNCTION – map device rows to inventory entries
+# INVENTORY FUNCTION - map device rows to inventory entries
 # ---------------------------------------------------------------------
 def inventory_xiq_devices(section: List[List[str]]) -> Iterable[TableRow]:
     """

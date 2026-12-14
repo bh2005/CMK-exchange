@@ -34,7 +34,7 @@ from cmk.agent_based.v2 import (
 
 
 # ---------------------------------------------------------------------
-# DISCOVERY – one service per AP host name found in neighbor entries
+# DISCOVERY - one service per AP host name found in neighbor entries
 # ---------------------------------------------------------------------
 def discover_xiq_ap_neighbors(section) -> DiscoveryResult:
     """
@@ -53,7 +53,7 @@ def discover_xiq_ap_neighbors(section) -> DiscoveryResult:
 
 
 # ---------------------------------------------------------------------
-# HELPER – return normalized MAC from the record
+# HELPER - return normalized MAC from the record
 # ---------------------------------------------------------------------
 def _norm_mac(entry: Mapping[str, Any]) -> str:
     mac = entry.get("mac_address")
@@ -66,7 +66,7 @@ def _norm_mac(entry: Mapping[str, Any]) -> str:
 
 
 # ---------------------------------------------------------------------
-# CHECK – summary + long neighbor listing
+# CHECK - summary + long neighbor listing
 # ---------------------------------------------------------------------
 def check_xiq_ap_neighbors(
     item: str,

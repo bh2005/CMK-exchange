@@ -17,7 +17,7 @@ from cmk.graphing.v1 import graphs, metrics
 
 
 # ---------------------------------------------------------------------
-# GRAPH 1 – Access Points (total)
+# GRAPH 1 - Access Points (total)
 # ---------------------------------------------------------------------
 graph_xiq_aps = graphs.Graph(
     name="xiq_aps",
@@ -28,7 +28,7 @@ graph_xiq_aps = graphs.Graph(
 
 
 # ---------------------------------------------------------------------
-# GRAPH 2 – Clients: Combined (total + per band)
+# GRAPH 2 - Clients: Combined (total + per band)
 # ---------------------------------------------------------------------
 graph_xiq_clients_combined = graphs.Graph(
     name="xiq_clients_combined",
@@ -44,7 +44,7 @@ graph_xiq_clients_combined = graphs.Graph(
 
 
 # ---------------------------------------------------------------------
-# GRAPH 3 – API remaining quota
+# GRAPH 3 - API remaining quota
 # ---------------------------------------------------------------------
 graph_xiq_api_remaining = graphs.Graph(
     name="xiq_api_remaining",

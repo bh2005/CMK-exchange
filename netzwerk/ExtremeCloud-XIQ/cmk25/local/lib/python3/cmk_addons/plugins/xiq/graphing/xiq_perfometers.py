@@ -21,7 +21,7 @@ from cmk.graphing.v1 import perfometers
 
 
 # ---------------------------------------------------------------------
-# COMMON FOCUS RANGES – define typical display scales
+# COMMON FOCUS RANGES - define typical display scales
 # ---------------------------------------------------------------------
 RANGE_APS = perfometers.FocusRange(
     perfometers.Closed(0),
@@ -86,7 +86,7 @@ perfometer_xiq_ap_status = perfometers.Stacked(
 
 
 # ---------------------------------------------------------------------
-# SSID CLIENTS – standalone perf-o-meter
+# SSID CLIENTS - standalone perf-o-meter
 # ---------------------------------------------------------------------
 perfometer_xiq_ssid_clients = perfometers.Perfometer(
     name="xiq_ssid_clients",

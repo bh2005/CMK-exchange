@@ -22,7 +22,7 @@ from .common import format_mac, _to_int_safe
 
 
 # ---------------------------------------------------------------------
-# INVENTORY: AP RADIOS – one row per radio with basic attributes
+# INVENTORY: AP RADIOS - one row per radio with basic attributes
 # ---------------------------------------------------------------------
 def inventory_xiq_ap_radios(
     section: Optional[Mapping[str, Any]]
@@ -62,7 +62,7 @@ def inventory_xiq_ap_radios(
 
 
 # ---------------------------------------------------------------------
-# INVENTORY: AP BSSIDs – one row per SSID/BSSID/frequency tuple
+# INVENTORY: AP BSSIDs - one row per SSID/BSSID/frequency tuple
 # ---------------------------------------------------------------------
 def inventory_xiq_ap_bssids(
     section: Optional[Mapping[str, Any]]

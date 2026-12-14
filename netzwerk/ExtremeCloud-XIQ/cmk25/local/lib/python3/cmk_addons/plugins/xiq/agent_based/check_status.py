@@ -32,7 +32,7 @@ from .common import _shorten_location_to_loc_leaf, _clean_text
 
 
 # ---------------------------------------------------------------------
-# STATE MAPPING – translate XIQ 'connected/state' into Checkmk states
+# STATE MAPPING - translate XIQ 'connected/state' into Checkmk states
 # ---------------------------------------------------------------------
 def _map_state(connected: bool, state_text: str, disconnected_as: Any = 2) -> State:
     if connected:
@@ -70,7 +70,7 @@ def _threshold_results(params: Any, uptime_s: int, clients: int) -> Iterable[Res
 
 
 # ---------------------------------------------------------------------
-# LLDP STRING CLEANUP – remove bracketed hints and reduce whitespace
+# LLDP STRING CLEANUP - remove bracketed hints and reduce whitespace
 # ---------------------------------------------------------------------
 def _clean_lldp_short(lldp_str: str) -> str:
     if not lldp_str:
@@ -82,7 +82,7 @@ def _clean_lldp_short(lldp_str: str) -> str:
 
 
 # ---------------------------------------------------------------------
-# FORMATTER – skip empty values
+# FORMATTER - skip empty values
 # ---------------------------------------------------------------------
 def _fmt_kv(key: str, value: str) -> str:
     v = (value or "").strip()
@@ -371,7 +371,7 @@ def check_xiq_ap_status(
 
 
 # ---------------------------------------------------------------------
-# REGISTRATION – API v1 Ruleset compatible
+# REGISTRATION - API v1 Ruleset compatible
 # ---------------------------------------------------------------------
 check_plugin_xiq_ap_status = CheckPlugin(
     name="xiq_ap_status",

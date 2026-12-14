@@ -107,7 +107,7 @@ def _count_ap_connected(inv_rows: Optional[List[List[str]]]) -> Tuple[int, Optio
 
 
 # ---------------------------------------------------------------------
-# DISCOVERY – one global summary service
+# DISCOVERY - one global summary service
 # ---------------------------------------------------------------------
 def discover_xiq_summary(
     section_extreme_summary,
@@ -121,7 +121,7 @@ def discover_xiq_summary(
 
 
 # ---------------------------------------------------------------------
-# MAIN CHECK – build summary, perfdata, and detailed report
+# MAIN CHECK - build summary, perfdata, and detailed report
 # ---------------------------------------------------------------------
 def check_xiq_summary(
     section_extreme_summary,
