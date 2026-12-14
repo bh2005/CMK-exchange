@@ -21,6 +21,10 @@ das im Alltag gewachsen ist und hier einfach zum Mitnehmen liegt.
 | [**ExtremeCloud-XIQ**](netzwerk/ExtremeCloud-XIQ/) | Access Points, Radios, SSIDs und LLDP-Nachbarn aus Extreme CloudIQ; legt AP-Hosts per Piggyback an | Special Agent (MKP) | 2.4 / 2.5 |
 | [**Topologie-Export (draw.io)**](netzwerk/NVDCT-Topologie-drawio/) | Lädt die LLDP-Topologie aus dem NVDCT als draw.io-Datei herunter: ganzer Standort oder Host plus Ebenen, große Standorte auf mehrere Seiten verteilt | GUI-Seite (MKP) | 2.5 |
 | [**LibreSpeed Speedtest**](netzwerk/Librespeed/) | Misst per Agent-Plugin Download, Upload und Latenz zu einem eigenen LibreSpeed-Server | Agent-Plugin + Check (MKP) | 2.5 |
+| [**Cisco Fan Summary**](netzwerk/Cisco-Fan-Summary/) | Ein Lüfter-Dienst je Cisco-Gerät (Nexus-Fantrays und klassische ENVMON-Tabelle) statt vieler Einzeldienste | Check-Plugin (MKP) | 2.5 |
+| [**Cisco Temperature Summary**](netzwerk/Cisco-Temperature-Summary/) | Ein Temperatur-Dienst je Cisco-Gerät: Höchstwert, Status des schlechtesten Sensors | Check-Plugin (MKP) | 2.5 |
+| [**Extreme VSP Summary**](netzwerk/Extreme-VSP-Summary/) | Je ein Temperatur- und Lüfter-Dienst pro VSP-Switch | Check-Plugin (MKP) | 2.5 |
+| [**Infoblox Fan Summary**](netzwerk/Infoblox-Fan-Summary/) | Ein Lüfter-Dienst je Infoblox-Appliance mit kleinster und größter Drehzahl | Check-Plugin (MKP) | 2.5 |
 
 ### Sicherheit
 
@@ -119,7 +123,7 @@ Kleine Werkzeuge unter [tools/](tools/). Sie sind nicht als Paket gedacht, sonde
 
 ```text
 CMK-exchange/
-├── netzwerk/       ExtremeCloud-XIQ, LibreSpeed Speedtest
+├── netzwerk/       ExtremeCloud-XIQ, LibreSpeed Speedtest, Summary-Checks für Cisco, Extreme VSP, Infoblox
 ├── sicherheit/     CVE-Scanner, Login Check
 ├── dashboards/     Zeitraum-Regler, Universal-Link, OrbVis-Board-Generator
 ├── betrieb/        Ticket-System, Tank-Spion LX-NET
