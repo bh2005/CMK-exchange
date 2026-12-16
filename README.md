@@ -48,6 +48,7 @@ das im Alltag gewachsen ist und hier einfach zum Mitnehmen liegt.
 | --- | --- | --- | --- |
 | [**Ticket-System**](betrieb/ticket-system/) | Seitenleiste mit einfachem Ticketsystem, optional automatisches Schließen bei Recovery | Snapin | 2.4 / 2.5 |
 | [**Tank-Spion LX-NET**](betrieb/LX-NET-Tankspion/) | Füllstand von TECSON Tank-Spion LX-NET / LX-Q-NET über deren Weboberfläche | Special Agent (MKP) | 2.4 |
+| [**Downtime für abgeschaltete Geräte**](betrieb/Host-Off-Downtime/) | Hosts, die per Hostname als abschaltbar gelten, bekommen nach einer Mindestzeit DOWN eine Downtime (auch für ihre Dienste), die beim Wiedereinschalten verschwindet | Active Check (MKP) | 2.5 |
 
 ### Benachrichtigungen
 
@@ -132,7 +133,7 @@ CMK-exchange/
 ├── netzwerk/       ExtremeCloud-XIQ, LibreSpeed Speedtest, Summary-Checks für Cisco, Extreme VSP, Infoblox
 ├── sicherheit/     CVE-Scanner, Login Check
 ├── dashboards/     Zeitraum-Regler, Universal-Link, OrbVis-Board-Generator
-├── betrieb/        Ticket-System, Tank-Spion LX-NET
+├── betrieb/        Ticket-System, Tank-Spion LX-NET, Downtime für abgeschaltete Geräte
 ├── notification/   SMSEagle API v2
 ├── tools/          Entwicklungs- und Betriebshilfen (bash, python)
 ├── docs/           Leitfäden (guidelines/) und Entwicklungsumgebung (dev-env.md)
