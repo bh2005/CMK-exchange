@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+# SMSEagle API v2
+# -*- coding: utf-8 -*-
+"""
+Checkmk notification plugin for SMSEagle hardware SMS gateways (API v2).
+
+Delivers notifications as SMS, text-to-speech call or WAV file call.
+A second SMSEagle device can be configured as failover.
+
+The file name of this script must match the name of the notification
+parameter rule spec (smseagle_api_v2), otherwise Checkmk does not hand
+the rule parameters to the script.
+
+Exit codes (Checkmk notification spooler):
+    0  sent
+    1  temporary failure, Checkmk retries the notification
+    2  permanent failure, no retry (configuration error, rejected request)
+
+Checkmk 2.4 / 2.5, SMSEagle API v2.
+"""
+
+import json
+import logging
+import os
+import ssl
+import sys
+from logging.handlers import RotatingFileHandler
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+from cmk.notification_plugins import utils
+
+PLUGIN_NAME = "smseagle_api_v2"
+TIMEOUT = 30
+
+EXIT_OK = 0
+EXIT_TEMPORARY = 1
+EXIT_PERMANENT = 2
+
+ENDPOINTS = {
+    "sms": "/api/v2/messages/sms",
+    "call_tts": "/api/v2/calls/tts_advanced",
+    "wave": "/api/v2/calls/wave",
+}
+
+# HTTP status codes worth a retry later on; every other 4xx is permanent
+TEMPORARY_HTTP_CODES = {408, 425, 429}
+
+
+class ConfigError(Exception):
+    """Wrong or missing rule parameters, retrying does not help."""
+
+
+def setup_logging() -> logging.Logger:
+    """Log to $OMD_ROOT/var/log/smseagle_api_v2.log, rotated at 2 MB."""
+    logger = logging.getLogger(PLUGIN_NAME)
+    logger.setLevel(logging.INFO)
+    log_dir = os.path.join(os.environ.get("OMD_ROOT", ""), "var", "log")
+    try:
+        handler: logging.Handler = RotatingFileHandler(
+            os.path.join(log_dir, f"{PLUGIN_NAME}.log"),
+            maxBytes=2 * 1024 * 1024,
+            backupCount=5,
+        )
+    except OSError:
+        # no writable site log directory (e.g. a manual test outside a site)
+        handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
+    logger.addHandler(handler)
+    return logger
+
+
+LOG = setup_logging()
+
+
+# ---------------------------------------------------------------------------
+# Reading the rule parameters
+#
+# Checkmk flattens the rule values into the notification context
+# (cmk/base/events.py, add_to_event_context):
+#   String / Integer / BooleanChoice   PARAMETER_<KEY>            "True"/"False" for booleans
+#   Dictionary                         PARAMETER_<KEY>_<SUBKEY>
+#   CascadingSingleChoice (name, val)  PARAMETER_<KEY>_1 = name, PARAMETER_<KEY>_2 = val
+#   Password                           PARAMETER_<KEY>_1, _2, _3_1, _3_2
+# ---------------------------------------------------------------------------
+
+
+def get_password(context: dict[str, str], key: str) -> str | None:
+    """Resolve an explicit or stored password from its flattened context keys."""
+    prefix = f"{key}_"
+    parts = [context[k] for k in sorted(context) if k.startswith(prefix)]
+    if not parts:
+        return None
+    # sorted keys keep the order Checkmk wrote them in (_1, _2, _3_1, _3_2)
+    return utils.retrieve_from_passwordstore(parts)
+
+
+def get_bool(context: dict[str, str], key: str, default: bool) -> bool:
+    value = context.get(key)
+    if value is None or value == "":
+        return default
+    return value.strip().lower() in ("true", "1", "yes", "on")
+
+
+def get_int(context: dict[str, str], key: str, default: int) -> int:
+    value = context.get(key, "").strip()
+    if not value:
+        return default
+    try:
+        return int(value)
+    except ValueError as exc:
+        raise ConfigError(f"{key} is not a number: {value!r}") from exc
+
+
+def read_config(context: dict[str, str]) -> dict[str, Any]:
+    """Collect all rule parameters, raise ConfigError when required ones are missing."""
+    primary_url = context.get("PARAMETER_PRIMARY_URL", "").strip()
+    primary_token = get_password(context, "PARAMETER_PRIMARY_TOKEN")
+    if not primary_url or not primary_token:
+        raise ConfigError("primary SMSEagle URL or access token missing in the notification rule")
+
+    servers = [("primary", primary_url, primary_token)]
+
+    secondary_url = context.get("PARAMETER_SECONDARY_URL", "").strip()
+    secondary_token = get_password(context, "PARAMETER_SECONDARY_TOKEN")
+    if secondary_url and secondary_token:
+        servers.append(("secondary", secondary_url, secondary_token))
+    elif secondary_url or secondary_token:
+        LOG.warning("Secondary SMSEagle needs URL and token, failover disabled")
+
+    message_type = context.get("PARAMETER_MESSAGE_TYPE_1", "sms").strip() or "sms"
+    if message_type not in ENDPOINTS:
+        raise ConfigError(f"unknown message type {message_type!r}")
+    choice_value = context.get("PARAMETER_MESSAGE_TYPE_2", "").strip()
+
+    config: dict[str, Any] = {
+        "servers": servers,
+        "message_type": message_type,
+        "modem_no": get_int(context, "PARAMETER_MODEM_NO", 1),
+        "verify_ssl": get_bool(context, "PARAMETER_VERIFY_SSL", True),
+        "template": context.get("PARAMETER_MESSAGE_TEMPLATE", ""),
+    }
+    if message_type == "call_tts":
+        config["voice_id"] = int(choice_value) if choice_value.isdigit() else 1
+    elif message_type == "wave":
+        if not choice_value.isdigit():
+            raise ConfigError("message type 'wave' needs a WAV file ID")
+        config["wave_id"] = int(choice_value)
+    return config
+
+
+# ---------------------------------------------------------------------------
+# Recipients and message text
+# ---------------------------------------------------------------------------
+
+
+def parse_recipients(pager: str) -> dict[str, list]:
+    """
+    Parse the pager address of the Checkmk contact.
+
+    Segments are separated by semicolons and can be combined:
+        +491701234567              phone number(s), also comma separated
+        contacts:12,15             SMSEagle phonebook contact IDs
+        groups:1,2                 SMSEagle phonebook group IDs
+        +4917012;groups:1
+    """
+    recipients: dict[str, list] = {}
+    for part in pager.split(";"):
+        part = part.strip()
+        if not part:
+            continue
+        for kind in ("contacts", "groups"):
+            if part.lower().startswith(f"{kind}:"):
+                ids = []
+                for item in part.split(":", 1)[1].split(","):
+                    item = item.strip()
+                    if item.isdigit():
+                        ids.append(int(item))
+                    elif item:
+                        LOG.warning("Ignoring non numeric %s ID %r", kind, item)
+                if ids:
+                    recipients.setdefault(kind, []).extend(ids)
+                break
+        else:
+            for number in part.split(","):
+                number = number.strip().replace(" ", "")
+                if number.lstrip("+").isdigit():
+                    recipients.setdefault("to", []).append(number)
+                elif number:
+                    LOG.warning("Ignoring unrecognised pager segment %r", number)
+    return recipients
+
+
+def build_message(context: dict[str, str], template: str) -> str:
+    """Message text from the template, or a short default suited for SMS."""
+    if template.strip():
+        return utils.substitute_context(template.strip(), context)
+
+    hostname = context.get("HOSTNAME", "unknown")
+    if context.get("WHAT") == "SERVICE":
+        state = context.get("SERVICESHORTSTATE", "UNKN")
+        service = context.get("SERVICEDESC", "")
+        output = context.get("SERVICEOUTPUT", "")
+        text = f"[{state}] {hostname}/{service}: {output}"
+    else:
+        state = context.get("HOSTSHORTSTATE", "UNKN")
+        output = context.get("HOSTOUTPUT", "")
+        text = f"[{state}] Host {hostname}: {output}"
+
+    notification_type = context.get("NOTIFICATIONTYPE", "")
+    if notification_type and notification_type not in ("PROBLEM", "RECOVERY"):
+        text = f"{notification_type}: {text}"
+
+    if len(text) > 160:
+        text = text[:157] + "..."
+    return text
+
+
+# ---------------------------------------------------------------------------
+# Sending
+# ---------------------------------------------------------------------------
+
+
+def build_payload(config: dict[str, Any], recipients: dict[str, list], text: str) -> dict[str, Any]:
+    payload: dict[str, Any] = {"modem_no": config["modem_no"], **recipients}
+    if config["message_type"] == "wave":
+        payload["wave_id"] = config["wave_id"]
+    else:
+        if not text:
+            raise ConfigError("empty message text")
+        payload["text"] = text
+        if config["message_type"] == "call_tts":
+            payload["voice_id"] = config["voice_id"]
+    return payload
+
+
+def log_response(body: str) -> None:
+    """Log the API answer and warn about recipients the device did not accept."""
+    try:
+        data = json.loads(body) if body else None
+    except json.JSONDecodeError:
+        LOG.info("API response (no JSON): %.200s", body)
+        return
+    LOG.info("API response: %.500s", data)
+    items = data if isinstance(data, list) else [data] if isinstance(data, dict) else []
+    for item in items:
+        if isinstance(item, dict) and str(item.get("status", "")).lower() in ("error", "failed"):
+            LOG.warning("SMSEagle reports a problem for %s: %s", item.get("number", "?"), item.get("message", item))
+
+
+def send(name: str, base_url: str, token: str, endpoint: str, payload: dict, verify_ssl: bool) -> int:
+    """POST the payload to one device. Returns EXIT_OK, EXIT_TEMPORARY or EXIT_PERMANENT."""
+    url = f"{base_url.rstrip('/')}{endpoint}"
+    request = Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "access-token": token},
+        method="POST",
+    )
+    context = ssl.create_default_context()
+    if not verify_ssl:
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+
+    LOG.info("Sending via %s device %s", name, url)
+    try:
+        with urlopen(request, timeout=TIMEOUT, context=context) as response:
+            body = response.read().decode("utf-8", errors="replace")
+            # 2xx means the device accepted the request. Treating an unexpected
+            # body as failure would trigger the failover and send twice.
+            log_response(body)
+            return EXIT_OK
+    except HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        LOG.error("%s device answered HTTP %s: %.300s", name, exc.code, body)
+        if exc.code >= 500 or exc.code in TEMPORARY_HTTP_CODES:
+            return EXIT_TEMPORARY
+        return EXIT_PERMANENT
+    except (URLError, TimeoutError, OSError) as exc:
+        reason = getattr(exc, "reason", exc)
+        LOG.error("%s device not reachable: %s", name, reason)
+        return EXIT_TEMPORARY
+
+
+def main() -> int:
+    context = utils.collect_context()
+    what = context.get("WHAT", "HOST")
+    LOG.info(
+        "Notification %s for %s%s, contact %s",
+        context.get("NOTIFICATIONTYPE", "?"),
+        context.get("HOSTNAME", "?"),
+        f"/{context.get('SERVICEDESC')}" if what == "SERVICE" else "",
+        context.get("CONTACTNAME", "?"),
+    )
+
+    try:
+        config = read_config(context)
+        pager = context.get("CONTACTPAGER", "").strip()
+        if not pager:
+            raise ConfigError(f"contact {context.get('CONTACTNAME', '?')} has no pager address")
+        recipients = parse_recipients(pager)
+        if not recipients:
+            raise ConfigError(f"no usable recipient in pager address {pager!r}")
+        payload = build_payload(config, recipients, build_message(context, config["template"]))
+    except ConfigError as exc:
+        LOG.error("Configuration error: %s", exc)
+        sys.stdout.write(f"SMSEagle: {exc}\n")
+        return EXIT_PERMANENT
+
+    endpoint = ENDPOINTS[config["message_type"]]
+    LOG.info("Type %s, recipients %s", config["message_type"], recipients)
+
+    results = []
+    for name, url, token in config["servers"]:
+        result = send(name, url, token, endpoint, payload, config["verify_ssl"])
+        if result == EXIT_OK:
+            sys.stdout.write(f"SMSEagle: {config['message_type']} sent via {name} device\n")
+            return EXIT_OK
+        results.append(result)
+
+    # retry later if at least one device failed only temporarily
+    final = EXIT_TEMPORARY if EXIT_TEMPORARY in results else EXIT_PERMANENT
+    sys.stdout.write(
+        "SMSEagle: sending failed on all devices"
+        + (", Checkmk will retry\n" if final == EXIT_TEMPORARY else "\n")
+    )
+    return final
+
+
+if __name__ == "__main__":
+    sys.exit(main())

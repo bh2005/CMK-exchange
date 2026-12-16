@@ -49,6 +49,12 @@ das im Alltag gewachsen ist und hier einfach zum Mitnehmen liegt.
 | [**Ticket-System**](betrieb/ticket-system/) | Seitenleiste mit einfachem Ticketsystem, optional automatisches Schließen bei Recovery | Snapin | 2.4 / 2.5 |
 | [**Tank-Spion LX-NET**](betrieb/LX-NET-Tankspion/) | Füllstand von TECSON Tank-Spion LX-NET / LX-Q-NET über deren Weboberfläche | Special Agent (MKP) | 2.4 |
 
+### Benachrichtigungen
+
+| Erweiterung | Was sie tut | Typ | Checkmk |
+| --- | --- | --- | --- |
+| [**SMSEagle API v2**](notification/SMSEagle-API-v2/) | SMS, TTS- oder WAV-Anruf über SMSEagle-Gateways, Empfänger aus Nummern, Kontakten und Gruppen, Ausweichgerät, Wiederholung bei Störungen | Notification (MKP) | 2.5 |
+
 ---
 
 ## Highlights
@@ -127,6 +133,7 @@ CMK-exchange/
 ├── sicherheit/     CVE-Scanner, Login Check
 ├── dashboards/     Zeitraum-Regler, Universal-Link, OrbVis-Board-Generator
 ├── betrieb/        Ticket-System, Tank-Spion LX-NET
+├── notification/   SMSEagle API v2
 ├── tools/          Entwicklungs- und Betriebshilfen (bash, python)
 ├── docs/           Leitfäden (guidelines/) und Entwicklungsumgebung (dev-env.md)
 └── archiv/         Ältere Archive und Entwürfe
