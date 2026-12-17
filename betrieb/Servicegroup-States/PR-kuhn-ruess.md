@@ -47,4 +47,3 @@ Some fixes for `servicegroup_states`. Found these while testing 1.0.0 for groups
   - 0.16 s run time, section size 160 KB (1.0.0: 137 KB).
 - Not tested on the live site: `tls:` sockets (Livestatus over TCP is disabled there), the self-counting case (needs an installed plug-in; only the `check_mk-<plugin>` format of `check_command` was confirmed). `ignore_host_down` did not change the state of any group with the current data.
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
