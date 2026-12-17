@@ -27,7 +27,7 @@ import sys
 from logging.handlers import RotatingFileHandler
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPSHandler, ProxyHandler, Request, build_opener
 
 from cmk.notification_plugins import utils
 
@@ -120,12 +120,15 @@ def read_config(context: dict[str, str]) -> dict[str, Any]:
     if not primary_url or not primary_token:
         raise ConfigError("primary SMSEagle URL or access token missing in the notification rule")
 
-    servers = [("primary", primary_url, primary_token)]
+    modem_no = get_int(context, "PARAMETER_MODEM_NO", 1)
+    servers = [("primary", primary_url, primary_token, modem_no)]
 
     secondary_url = context.get("PARAMETER_SECONDARY_URL", "").strip()
     secondary_token = get_password(context, "PARAMETER_SECONDARY_TOKEN")
     if secondary_url and secondary_token:
-        servers.append(("secondary", secondary_url, secondary_token))
+        # own modem number for the failover device, the SIM may sit in another slot
+        secondary_modem = get_int(context, "PARAMETER_SECONDARY_MODEM_NO", modem_no)
+        servers.append(("secondary", secondary_url, secondary_token, secondary_modem))
     elif secondary_url or secondary_token:
         LOG.warning("Secondary SMSEagle needs URL and token, failover disabled")
 
@@ -137,7 +140,7 @@ def read_config(context: dict[str, str]) -> dict[str, Any]:
     config: dict[str, Any] = {
         "servers": servers,
         "message_type": message_type,
-        "modem_no": get_int(context, "PARAMETER_MODEM_NO", 1),
+        "modem_no": modem_no,
         "verify_ssl": get_bool(context, "PARAMETER_VERIFY_SSL", True),
         "template": context.get("PARAMETER_MESSAGE_TEMPLATE", ""),
     }
@@ -184,7 +187,12 @@ def parse_recipients(pager: str) -> dict[str, list]:
                 break
         else:
             for number in part.split(","):
-                number = number.strip().replace(" ", "")
+                # accept the usual notations: +49(1525)1234567, +49 (0) 152 / 123-4567
+                number = number.strip()
+                if number.startswith("+"):
+                    number = number.replace("(0)", "")
+                # keep only digits and "+", whatever else was typed
+                number = "".join(ch for ch in number if ch in "+0123456789")
                 if number.lstrip("+").isdigit():
                     recipients.setdefault("to", []).append(number)
                 elif number:
@@ -263,9 +271,14 @@ def send(name: str, base_url: str, token: str, endpoint: str, payload: dict, ver
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
 
+    # The gateway is a device in the local network: ignore http(s)_proxy of the
+    # site user. urllib does not understand CIDR entries in no_proxy and would
+    # send requests for internal IP addresses to the proxy.
+    opener = build_opener(ProxyHandler({}), HTTPSHandler(context=context))
+
     LOG.info("Sending via %s device %s", name, url)
     try:
-        with urlopen(request, timeout=TIMEOUT, context=context) as response:
+        with opener.open(request, timeout=TIMEOUT) as response:
             body = response.read().decode("utf-8", errors="replace")
             # 2xx means the device accepted the request. Treating an unexpected
             # body as failure would trigger the failover and send twice.
@@ -312,8 +325,10 @@ def main() -> int:
     LOG.info("Type %s, recipients %s", config["message_type"], recipients)
 
     results = []
-    for name, url, token in config["servers"]:
-        result = send(name, url, token, endpoint, payload, config["verify_ssl"])
+    for name, url, token, modem_no in config["servers"]:
+        result = send(
+            name, url, token, endpoint, {**payload, "modem_no": modem_no}, config["verify_ssl"]
+        )
         if result == EXIT_OK:
             sys.stdout.write(f"SMSEagle: {config['message_type']} sent via {name} device\n")
             return EXIT_OK

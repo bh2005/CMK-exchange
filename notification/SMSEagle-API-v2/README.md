@@ -14,12 +14,13 @@ Ein zweites SMSEagle kann als Ausweichgerät eingetragen werden.
 - Eigene Textvorlage mit Checkmk-Makros wie `$HOSTNAME$` oder `$SERVICEOUTPUT$`
 - Wiederholung bei vorübergehenden Fehlern: Checkmk versucht es später erneut, statt die Nachricht zu verwerfen
 - Passwortspeicher von Checkmk für die Access-Tokens nutzbar
+- Verbindet immer direkt mit dem SMSEagle: Proxy-Variablen (`http_proxy`, `https_proxy`) der Site werden ignoriert
 - Eigenes Log unter `~/var/log/smseagle_api_v2.log` (rotiert bei 2 MB, ohne Tokens)
 
 ## Installation
 
-1. `mkp/smseagle_api_v2-1.0.0.mkp` installieren:
-   *Setup > Maintenance > Extension packages* oder als Site-User `mkp add smseagle_api_v2-1.0.0.mkp && mkp enable smseagle_api_v2 1.0.0`
+1. `mkp/smseagle_api_v2-1.1.2.mkp` installieren:
+   *Setup > Maintenance > Extension packages* oder als Site-User `mkp add smseagle_api_v2-1.1.2.mkp && mkp enable smseagle_api_v2 1.1.2`
 2. `omd restart apache` (damit die neue Regel in der GUI erscheint)
 3. Auf dem SMSEagle einen API-Zugang anlegen: *Users > Access to API*, Token erzeugen, Rechte für SMS bzw. Anrufe vergeben.
 
@@ -34,7 +35,7 @@ Das Skript muss `smseagle_api_v2` heißen und ausführbar sein, sonst kommen die
 | --- | --- |
 | SMSEagle URL | Basis-URL des Geräts, z. B. `https://smseagle.example.com` |
 | Access token | API-Token, direkt oder aus dem Passwortspeicher |
-| Failover device | Optional: URL und Token des zweiten Geräts |
+| Failover device | Optional: URL und Token des zweiten Geräts, dazu auf Wunsch eine eigene Modemnummer |
 | Message type | SMS, TTS-Anruf (mit Voice-Model-ID) oder WAV-Anruf (mit WAV-Datei-ID) |
 | Modem number | Modem, über das gesendet wird (Standard 1) |
 | Certificate verification | Aus nur bei selbstsignierten Zertifikaten |
@@ -46,7 +47,7 @@ Das Skript muss `smseagle_api_v2` heißen und ausführbar sein, sonst kommen die
 
 | Eintrag | Bedeutung |
 | --- | --- |
-| `+491701234567` | Telefonnummer, mehrere mit `,` |
+| `+491701234567` | Telefonnummer, mehrere mit `,`; alles außer `+` und Ziffern wird entfernt |
 | `contacts:12,15` | Kontakt-IDs aus dem SMSEagle-Telefonbuch |
 | `groups:3` | Gruppen-IDs aus dem SMSEagle-Telefonbuch |
 | `+491701234567;groups:3` | gemischt |
@@ -104,4 +105,4 @@ Dieses Paket ersetzt die Varianten aus `CMK-Checks` (`smseagle-2.0`, `smseagle_a
 | --- | --- |
 | `cmk25/local/share/check_mk/notifications/smseagle_api_v2` | Benachrichtigungsskript |
 | `cmk25/local/lib/python3/cmk_addons/plugins/smseagle_api_v2/rulesets/smseagle_api_v2.py` | Regel *SMSEagle API v2* (`cmk.rulesets.v1`) |
-| `mkp/smseagle_api_v2-1.0.0.mkp` | Paket für Checkmk 2.5 |
+| `mkp/smseagle_api_v2-1.1.2.mkp` | Paket für Checkmk 2.5 |

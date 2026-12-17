@@ -25,6 +25,7 @@ das im Alltag gewachsen ist und hier einfach zum Mitnehmen liegt.
 | [**Cisco Temperature Summary**](netzwerk/Cisco-Temperature-Summary/) | Ein Temperatur-Dienst je Cisco-Gerät: Höchstwert, Status des schlechtesten Sensors | Check-Plugin (MKP) | 2.5 |
 | [**Extreme VSP Summary**](netzwerk/Extreme-VSP-Summary/) | Je ein Temperatur- und Lüfter-Dienst pro VSP-Switch | Check-Plugin (MKP) | 2.5 |
 | [**Infoblox Fan Summary**](netzwerk/Infoblox-Fan-Summary/) | Ein Lüfter-Dienst je Infoblox-Appliance mit kleinster und größter Drehzahl | Check-Plugin (MKP) | 2.5 |
+| [**SMSEagle Gateway**](netzwerk/SMSEagle-Gateway/) | Überwacht SMSEagle-SMS-Gateways über SNMP: Modem, SIM, Netzanmeldung, Signalstärke, Postausgang, Sendefehler, Sensoren | Check-Plugin (MKP) | 2.5 |
 
 ### Sicherheit
 
@@ -131,7 +132,7 @@ Kleine Werkzeuge unter [tools/](tools/). Sie sind nicht als Paket gedacht, sonde
 
 ```text
 CMK-exchange/
-├── netzwerk/       ExtremeCloud-XIQ, LibreSpeed Speedtest, Summary-Checks für Cisco, Extreme VSP, Infoblox
+├── netzwerk/       ExtremeCloud-XIQ, LibreSpeed Speedtest, Summary-Checks für Cisco, Extreme VSP, Infoblox, SMSEagle Gateway
 ├── sicherheit/     CVE-Scanner, Login Check
 ├── dashboards/     Zeitraum-Regler, Universal-Link, OrbVis-Board-Generator
 ├── betrieb/        Ticket-System, Tank-Spion LX-NET, Downtime für abgeschaltete Geräte, Service Group States

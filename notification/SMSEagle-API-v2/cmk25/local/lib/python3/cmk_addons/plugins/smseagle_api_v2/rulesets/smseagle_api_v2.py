@@ -83,6 +83,17 @@ def _form() -> Dictionary:
                             parameter_form=_token("Access token"),
                             required=True,
                         ),
+                        "modem_no": DictElement(
+                            parameter_form=Integer(
+                                title=Title("Modem number"),
+                                help_text=Help(
+                                    "Modem of the failover device. Without this setting the "
+                                    "modem number of the first device is used."
+                                ),
+                                prefill=DefaultValue(1),
+                                custom_validate=(NumberInRange(min_value=1, max_value=8),),
+                            ),
+                        ),
                     },
                 ),
             ),
