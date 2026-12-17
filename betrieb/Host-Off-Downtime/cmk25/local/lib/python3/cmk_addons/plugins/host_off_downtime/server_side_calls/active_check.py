@@ -8,9 +8,12 @@ from cmk.server_side_calls.v1 import ActiveCheckCommand, ActiveCheckConfig, noop
 
 RULE_KEYS = (
     "host_regex",
+    "labels",
+    "tags",
     "exclude_regex",
     "min_down",
     "max_duration",
+    "max_periods",
     "include_services",
     "include_unreachable",
     "comment",

@@ -5,7 +5,8 @@ Active check: hosts that are switched off on purpose (workstations, notebooks,
 lab devices, ...) get a downtime while they are DOWN and lose it again as soon
 as they are UP.
 
-Hosts are selected by regular expressions on the host name. A host gets a
+Hosts are selected by regular expressions on the host name, by host labels
+and/or by host tags. All conditions of a rule must match. A host gets a
 downtime when it is DOWN (hard state) for longer than the configured time.
 The downtime is removed when the host is UP again. Only downtimes created by
 this check are touched, they are recognized by the comment prefix.
@@ -20,6 +21,7 @@ import json
 import os
 import re
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -27,6 +29,14 @@ import requests
 MARKER = "host_off_downtime:"
 # renew our downtime when it ends within this time and the host is still DOWN
 RENEW_BEFORE = timedelta(hours=1)
+# a host DOWN longer than this many downtime lengths gets no further downtime (0: no limit)
+DEFAULT_MAX_PERIODS = 3
+# Checkmk aborts an active check after 60 seconds: no new action after ACTION_BUDGET,
+# and no API request may run beyond HARD_LIMIT. The rest is done in the next run.
+ACTION_BUDGET = 40.0
+HARD_LIMIT = 55.0
+# order of the actions: release hosts which are UP again first
+PRIORITY = {"remove": 0, "schedule": 1, "renew": 1, "services": 2}
 
 HOST_COLUMNS = [
     "name",
@@ -35,6 +45,9 @@ HOST_COLUMNS = [
     "has_been_checked",
     "last_hard_state_change",
     "scheduled_downtime_depth",
+    "labels",
+    "tags",
+    "num_services",
 ]
 STATE_NAMES = {0: "UP", 1: "DOWN", 2: "UNREACHABLE"}
 
@@ -84,15 +97,36 @@ def local_site_url():
 def compile_rules(rules):
     for nr, rule in enumerate(rules, start=1):
         rule["nr"] = nr
-        rule["host_match"] = re.compile(rule["host_regex"])
+        if not (rule.get("host_regex") or rule.get("labels") or rule.get("tags")):
+            raise ValueError(f"rule {nr} has no condition on host name, labels or tags")
+        rule["host_match"] = re.compile(rule["host_regex"]) if rule.get("host_regex") else None
+        rule["label_match"] = split_pairs(rule.get("labels"), nr)
+        rule["tag_match"] = split_pairs(rule.get("tags"), nr)
         rule["exclude_match"] = re.compile(rule["exclude_regex"]) if rule.get("exclude_regex") else None
     return rules
 
 
-def find_rule(rules, host_name):
-    """First rule whose host regex is found in the host name and whose exclusion is not."""
+def split_pairs(entries, nr):
+    """'key:value' strings to (key, value) tuples, the value may contain colons."""
+    pairs = []
+    for entry in entries or []:
+        key, sep, value = entry.partition(":")
+        if not (sep and key.strip() and value.strip()):
+            raise ValueError(f"rule {nr}: '{entry}' is not of the form key:value")
+        pairs.append((key.strip(), value.strip()))
+    return pairs
+
+
+def find_rule(rules, host_name, host):
+    """First rule whose conditions all match the host and whose exclusion does not."""
+    labels = (host or {}).get("labels") or {}
+    tags = (host or {}).get("tags") or {}
     for rule in rules:
-        if not rule["host_match"].search(host_name):
+        if rule["host_match"] and not rule["host_match"].search(host_name):
+            continue
+        if any(labels.get(key) != value for key, value in rule["label_match"]):
+            continue
+        if any(tags.get(key) != value for key, value in rule["tag_match"]):
             continue
         if rule["exclude_match"] and rule["exclude_match"].search(host_name):
             continue
@@ -120,13 +154,20 @@ def human(delta):
 class Api:
     """Minimal client for the Checkmk REST API."""
 
-    def __init__(self, url, user, secret, verify, timeout):
+    def __init__(self, url, user, secret, verify, timeout, deadline=None):
+        self.deadline = deadline
         self.url = f"{url.rstrip('/')}/check_mk/api/1.0"
         self.timeout = timeout
         self.session = requests.Session()
         self.session.verify = verify
         self.session.headers["Authorization"] = f"Bearer {user} {secret}"
         self.session.headers["Accept"] = "application/json"
+
+    def request_timeout(self):
+        """Request timeout, cut down so that the check ends before HARD_LIMIT."""
+        if self.deadline is None:
+            return self.timeout
+        return max(1.0, min(self.timeout, self.deadline - time.monotonic()))
 
     def _check(self, response, ok=(200, 204)):
         if response.status_code in ok:
@@ -147,7 +188,7 @@ class Api:
         response = self._check(self.session.post(
             f"{self.url}/domain-types/host/collections/all",
             json={"columns": HOST_COLUMNS, "query": query},
-            timeout=self.timeout,
+            timeout=self.request_timeout(),
         ))
         return {entry["extensions"]["name"]: entry["extensions"] for entry in response.json()["value"]}
 
@@ -157,24 +198,25 @@ class Api:
         response = self._check(self.session.get(
             f"{self.url}/domain-types/downtime/collections/all",
             params={"query": json.dumps(query)},
-            timeout=self.timeout,
+            timeout=self.request_timeout(),
         ))
         return [entry["extensions"] for entry in response.json()["value"]]
 
-    def schedule(self, host_name, end, comment, with_services):
+    def schedule(self, host_name, end, comment, with_services, with_host=True):
         """Fixed downtime from now on for the host and optionally all its services."""
         start = datetime.now(timezone.utc).isoformat()
-        self._check(self.session.post(
-            f"{self.url}/domain-types/downtime/collections/host",
-            json={
-                "downtime_type": "host",
-                "host_name": host_name,
-                "start_time": start,
-                "end_time": end.isoformat(),
-                "comment": comment,
-            },
-            timeout=self.timeout,
-        ))
+        if with_host:
+            self._check(self.session.post(
+                f"{self.url}/domain-types/downtime/collections/host",
+                json={
+                    "downtime_type": "host",
+                    "host_name": host_name,
+                    "start_time": start,
+                    "end_time": end.isoformat(),
+                    "comment": comment,
+                },
+                timeout=self.request_timeout(),
+            ))
         if with_services:
             # 422: the host has no services, nothing to schedule
             self._check(self.session.post(
@@ -186,7 +228,7 @@ class Api:
                     "end_time": end.isoformat(),
                     "comment": comment,
                 },
-                timeout=self.timeout,
+                timeout=self.request_timeout(),
             ), ok=(200, 204, 422))
 
     def remove(self, host_name):
@@ -200,7 +242,7 @@ class Api:
                     {"op": "~", "left": "comment", "right": f"^{MARKER}"},
                 ]},
             },
-            timeout=self.timeout,
+            timeout=self.request_timeout(),
         ))
 
 
@@ -218,8 +260,9 @@ def evaluate(rules, hosts, downtimes, now):
     for host_name in sorted(set(hosts) | set(own)):
         host = hosts.get(host_name)  # missing: UP and in no downtime besides maybe ours on services
         state = host["state"] if host else 0
-        rule = find_rule(rules, host_name)
         mine = own.get(host_name)
+        # UP hosts lose their downtime anyway, no need to look for a rule
+        rule = find_rule(rules, host_name, host) if state else None
 
         if state == 0 or rule is None:
             if mine:
@@ -240,29 +283,53 @@ def evaluate(rules, hosts, downtimes, now):
             decisions.append((host_name, "wait", rule, f"{STATE_NAMES[state]} for {human(down_for)}"))
             continue
 
+        periods = rule.get("max_periods", DEFAULT_MAX_PERIODS)
+        max_end = now - down_for + periods * timedelta(seconds=rule["max_duration"]) if periods else None
+
+        def lasts(end):
+            """The downtime needs no renewal: long enough, or already at the limit."""
+            return bool(end) and (end - now > RENEW_BEFORE or
+                                  (max_end is not None and end >= max_end - timedelta(minutes=1)))
+
+        if max_end is not None and max_end <= now:
+            if not mine and host["scheduled_downtime_depth"]:
+                decisions.append((host_name, "foreign", rule, "already in a downtime set by someone else"))
+            else:
+                decisions.append((host_name, "expired", rule,
+                                  f"{STATE_NAMES[state]} for {human(down_for)}, over the limit of "
+                                  f"{periods} downtime lengths"))
+            continue
+
         host_end = mine and mine["host_end"]
-        if host_end and host_end - now > RENEW_BEFORE:
-            decisions.append((host_name, "keep", rule, f"{STATE_NAMES[state]} for {human(down_for)}"))
+        services_needed = (
+            rule.get("include_services", True)
+            and host.get("num_services", 1) > 0
+            and not (mine and lasts(mine["service_end"]))
+        )
+        if lasts(host_end):
+            # an earlier run may have set the host downtime but not the one of the services
+            if services_needed:
+                decisions.append((host_name, "services", rule, {"down_for": down_for, "end": host_end}))
+            else:
+                decisions.append((host_name, "keep", rule, f"{STATE_NAMES[state]} for {human(down_for)}"))
             continue
         if not mine and host["scheduled_downtime_depth"]:
             decisions.append((host_name, "foreign", rule, "already in a downtime set by someone else"))
             continue
 
-        services_needed = rule.get("include_services", True) and not (
-            mine and mine["service_end"] and mine["service_end"] - now > RENEW_BEFORE
-        )
         decisions.append((host_name, "renew" if host_end else "schedule", rule,
-                          {"down_for": down_for, "services": services_needed}))
+                          {"down_for": down_for, "services": services_needed, "max_end": max_end}))
     return decisions
 
 
 def main(argv=None):
     args = parse_arguments(argv if argv is not None else sys.argv[1:])
+    started = time.monotonic()
     now = datetime.now(timezone.utc)
     try:
         rules = compile_rules(json.loads(base64.b64decode(args.rules)))
         api = Api(args.url or local_site_url(), args.user, resolve_secret(args),
-                  not args.no_verify_ssl, args.timeout)
+                  not args.no_verify_ssl, args.timeout, started + HARD_LIMIT)
         hosts = api.problem_hosts()
         downtimes = api.own_downtimes()
     except Exception as error:  # pylint: disable=broad-except
@@ -271,9 +338,10 @@ def main(argv=None):
         print(f"Cannot query the site: {error}")
         return 3
 
-    counters = {"in_downtime": 0, "scheduled": 0, "removed": 0, "waiting": 0, "foreign": 0, "errors": 0}
+    counters = {"in_downtime": 0, "scheduled": 0, "removed": 0, "waiting": 0, "foreign": 0, "expired": 0, "postponed": 0, "errors": 0}
     details = []
-    for host_name, action, rule, info in evaluate(rules, hosts, downtimes, now):
+    decisions = evaluate(rules, hosts, downtimes, now)
+    for host_name, action, rule, info in sorted(decisions, key=lambda d: PRIORITY.get(d[1], 3)):
         rule_ref = f" (rule {rule['nr']})" if rule else ""
         if action == "wait":
             counters["waiting"] += 1
@@ -283,18 +351,37 @@ def main(argv=None):
             counters["in_downtime"] += 1
             details.append(f"{host_name}: {info}, in downtime{rule_ref}")
             continue
+        if action == "expired":
+            counters["expired"] += 1
+            details.append(f"{host_name}: {info}, no downtime{rule_ref}")
+            continue
         if action == "foreign":
             counters["foreign"] += 1
             details.append(f"{host_name}: {info}{rule_ref}")
             continue
+        if not args.dry_run and time.monotonic() - started > ACTION_BUDGET:
+            counters["postponed"] += 1
+            if action == "services":
+                counters["in_downtime"] += 1
+            details.append(f"{host_name}: {action} postponed to the next run{rule_ref}")
+            continue
         try:
-            if action == "remove":
+            if action == "services":
+                text = rule.get("comment") or "switched off"
+                comment = f"{MARKER} {text}, DOWN since {human(info['down_for'])} ago"
+                counters["in_downtime"] += 1
+                if not args.dry_run:
+                    api.schedule(host_name, info["end"], comment, True, with_host=False)
+                details.append(f"{host_name}: service downtimes added{rule_ref}")
+            elif action == "remove":
                 if not args.dry_run:
                     api.remove(host_name)
                 counters["removed"] += 1
                 details.append(f"{host_name}: {info}, downtime removed{rule_ref}")
             else:
                 end = now + timedelta(seconds=rule["max_duration"])
+                if info["max_end"] is not None:
+                    end = min(end, info["max_end"])
                 text = rule.get("comment") or "switched off"
                 comment = f"{MARKER} {text}, DOWN since {human(info['down_for'])} ago"
                 if not args.dry_run:
@@ -314,6 +401,10 @@ def main(argv=None):
     )
     if counters["foreign"]:
         summary += f", {counters['foreign']} in other downtimes"
+    if counters["expired"]:
+        summary += f", {counters['expired']} DOWN too long for a downtime"
+    if counters["postponed"]:
+        summary += f", {counters['postponed']} postponed"
     if counters["errors"]:
         summary += f", {counters['errors']} actions failed(!!)"
     if args.dry_run:

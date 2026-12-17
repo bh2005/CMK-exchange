@@ -48,7 +48,7 @@ das im Alltag gewachsen ist und hier einfach zum Mitnehmen liegt.
 | --- | --- | --- | --- |
 | [**Ticket-System**](betrieb/ticket-system/) | Seitenleiste mit einfachem Ticketsystem, optional automatisches Schließen bei Recovery | Snapin | 2.4 / 2.5 |
 | [**Tank-Spion LX-NET**](betrieb/LX-NET-Tankspion/) | Füllstand von TECSON Tank-Spion LX-NET / LX-Q-NET über deren Weboberfläche | Special Agent (MKP) | 2.4 |
-| [**Downtime für abgeschaltete Geräte**](betrieb/Host-Off-Downtime/) | Hosts, die per Hostname als abschaltbar gelten, bekommen nach einer Mindestzeit DOWN eine Downtime (auch für ihre Dienste), die beim Wiedereinschalten verschwindet | Active Check (MKP) | 2.5 |
+| [**Downtime für abgeschaltete Geräte**](betrieb/Host-Off-Downtime/) | Hosts, die per Hostname, Label oder Tag als abschaltbar gelten, bekommen nach einer Mindestzeit DOWN eine Downtime (auch für ihre Dienste), die beim Wiedereinschalten verschwindet | Active Check (MKP) | 2.5 |
 | [**Service Group States**](betrieb/Servicegroup-States/) | Ein Dienst je Service-Gruppe, Alarm bei einem, n, x % oder allen Mitgliedern mit Problem oder stale; korrigierte Fassung des Pakets von Kuhn & Rueß | Special Agent (MKP) | 2.4 / 2.5 |
 
 ### Benachrichtigungen

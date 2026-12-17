@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Rule for the active check host_off_downtime."""
 
-from cmk.rulesets.v1 import Help, Label, Title
+from cmk.rulesets.v1 import Help, Label, Message, Title
 from cmk.rulesets.v1.form_specs import (
     BooleanChoice,
     DefaultValue,
     DictElement,
     Dictionary,
+    Integer,
     List,
     MatchingScope,
     Password,
@@ -19,8 +20,32 @@ from cmk.rulesets.v1.form_specs import (
 from cmk.rulesets.v1.rule_specs import ActiveCheck, Topic
 
 
+def _pairs_element(title: Title, help_text: Help, entry: Title, add: Label) -> List:
+    return List(
+        title=title,
+        help_text=help_text,
+        element_template=String(
+            title=entry,
+            custom_validate=(validators.MatchRegex(r"^[^:\s][^:]*:.*\S$"),),
+        ),
+        add_element_label=add,
+        custom_validate=(validators.LengthInRange(min_value=1),),
+    )
+
+
+def _need_condition(rule: object) -> None:
+    if not any(rule.get(key) for key in ("host_regex", "labels", "tags")):
+        raise validators.ValidationError(
+            Message("Set at least one condition: host name, host labels or host tags.")
+        )
+
+
 def _rule_element() -> Dictionary:
     return Dictionary(
+        custom_validate=(_need_condition,),
+        help_text=Help(
+            "Select the hosts by name, labels and/or tags. All conditions set here must match."
+        ),
         elements={
             "host_regex": DictElement(
                 parameter_form=RegularExpression(
@@ -33,7 +58,29 @@ def _rule_element() -> Dictionary:
                     predefined_help_text=MatchingScope.INFIX,
                     custom_validate=(validators.LengthInRange(min_value=1),),
                 ),
-                required=True,
+            ),
+            "labels": DictElement(
+                parameter_form=_pairs_element(
+                    Title("Host labels"),
+                    Help(
+                        "The host must have all of these labels, written as <tt>key:value</tt>, "
+                        "for example <tt>cmk/os_family:windows</tt>."
+                    ),
+                    Title("Label (key:value)"),
+                    Label("Add label"),
+                ),
+            ),
+            "tags": DictElement(
+                parameter_form=_pairs_element(
+                    Title("Host tags"),
+                    Help(
+                        "The host must have all of these tags, written as "
+                        "<tt>tag_group_id:tag_id</tt> with the IDs from <i>Setup > Tags</i>, "
+                        "for example <tt>criticality:test</tt>."
+                    ),
+                    Title("Tag (group:tag)"),
+                    Label("Add tag"),
+                ),
             ),
             "exclude_regex": DictElement(
                 parameter_form=RegularExpression(
@@ -72,6 +119,20 @@ def _rule_element() -> Dictionary:
                     custom_validate=(validators.NumberInRange(min_value=7200),),
                 ),
                 required=True,
+            ),
+            "max_periods": DictElement(
+                parameter_form=Integer(
+                    title=Title("Give up after this many downtime lengths"),
+                    help_text=Help(
+                        "A host which stays DOWN longer than this multiple of the downtime length "
+                        "is probably defective or removed. It gets no further downtime and shows "
+                        "up as a problem again. Example: 3 with a length of 7 days ends the "
+                        "downtime 21 days after the host went DOWN. 0 means no limit, without "
+                        "this setting 3 applies."
+                    ),
+                    prefill=DefaultValue(3),
+                    custom_validate=(validators.NumberInRange(min_value=0),),
+                ),
             ),
             "include_services": DictElement(
                 parameter_form=BooleanChoice(
@@ -114,7 +175,7 @@ def _parameters() -> Dictionary:
         title=Title("Downtime for switched off hosts"),
         help_text=Help(
             "Gives hosts that are switched off on purpose a downtime while they are DOWN and "
-            "removes it as soon as they are UP again. Hosts are selected by their name. Runs on "
+            "removes it as soon as they are UP again. Hosts are selected by name, labels or tags. Runs on "
             "the REST API of the site on every check interval. Only downtimes set by this check "
             "are changed. The first rule matching a host name applies."
         ),
