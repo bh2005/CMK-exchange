@@ -1,0 +1,328 @@
+#!/usr/bin/env python3
+# Downtime for switched off hosts
+"""
+Active check: hosts that are switched off on purpose (workstations, notebooks,
+lab devices, ...) get a downtime while they are DOWN and lose it again as soon
+as they are UP.
+
+Hosts are selected by regular expressions on the host name. A host gets a
+downtime when it is DOWN (hard state) for longer than the configured time.
+The downtime is removed when the host is UP again. Only downtimes created by
+this check are touched, they are recognized by the comment prefix.
+
+The check works on the REST API of the local site, so on a central site of a
+distributed setup it covers the hosts of all sites.
+"""
+
+import argparse
+import base64
+import json
+import os
+import re
+import sys
+from datetime import datetime, timedelta, timezone
+
+import requests
+
+MARKER = "host_off_downtime:"
+# renew our downtime when it ends within this time and the host is still DOWN
+RENEW_BEFORE = timedelta(hours=1)
+
+HOST_COLUMNS = [
+    "name",
+    "state",
+    "state_type",
+    "has_been_checked",
+    "last_hard_state_change",
+    "scheduled_downtime_depth",
+]
+STATE_NAMES = {0: "UP", 1: "DOWN", 2: "UNREACHABLE"}
+
+
+def parse_arguments(argv):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", help="Base URL of the Checkmk site, default: local site")
+    parser.add_argument("--user", required=True, help="Automation user")
+    try:
+        from cmk.password_store.v1_unstable import parser_add_secret_option
+        parser_add_secret_option(parser, long="--secret", help="Automation secret", required=True)
+    except ImportError:  # outside a Checkmk site (tests)
+        secret = parser.add_mutually_exclusive_group(required=True)
+        secret.add_argument("--secret")
+        secret.add_argument("--secret-id")
+    parser.add_argument("--rules", required=True, help="Rules as base64 encoded JSON")
+    parser.add_argument("--no-verify-ssl", action="store_true")
+    parser.add_argument("--timeout", type=float, default=30.0)
+    parser.add_argument("--dry-run", action="store_true", help="Only report, change nothing")
+    parser.add_argument("--debug", action="store_true")
+    return parser.parse_args(argv)
+
+
+def resolve_secret(args):
+    try:
+        from cmk.password_store.v1_unstable import resolve_secret_option
+        return resolve_secret_option(args, "secret").reveal()
+    except ImportError:
+        return args.secret
+
+
+def local_site_url():
+    """URL of the site Apache, read from etc/omd/site.conf."""
+    config = {}
+    with open(f"{os.environ['OMD_ROOT']}/etc/omd/site.conf", encoding="utf-8") as site_conf:
+        for line in site_conf:
+            key, _, value = line.strip().partition("=")
+            config[key] = value.strip("'")
+    address = config.get("CONFIG_APACHE_TCP_ADDR", "127.0.0.1")
+    if address in ("", "0.0.0.0", "::"):
+        address = "127.0.0.1"
+    elif ":" in address:
+        address = f"[{address}]"
+    return f"http://{address}:{config.get('CONFIG_APACHE_TCP_PORT', '5000')}/{os.environ['OMD_SITE']}"
+
+
+def compile_rules(rules):
+    for nr, rule in enumerate(rules, start=1):
+        rule["nr"] = nr
+        rule["host_match"] = re.compile(rule["host_regex"])
+        rule["exclude_match"] = re.compile(rule["exclude_regex"]) if rule.get("exclude_regex") else None
+    return rules
+
+
+def find_rule(rules, host_name):
+    """First rule whose host regex is found in the host name and whose exclusion is not."""
+    for rule in rules:
+        if not rule["host_match"].search(host_name):
+            continue
+        if rule["exclude_match"] and rule["exclude_match"].search(host_name):
+            continue
+        return rule
+    return None
+
+
+def parse_time(value):
+    """REST API times are ISO strings, tolerate epoch numbers."""
+    if isinstance(value, (int, float)):
+        return datetime.fromtimestamp(value, timezone.utc)
+    parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def human(delta):
+    minutes = int(delta.total_seconds() // 60)
+    if minutes < 60:
+        return f"{minutes} min"
+    if minutes < 48 * 60:
+        return f"{minutes // 60} h {minutes % 60} min"
+    return f"{minutes // 1440} d {minutes % 1440 // 60} h"
+
+
+class Api:
+    """Minimal client for the Checkmk REST API."""
+
+    def __init__(self, url, user, secret, verify, timeout):
+        self.url = f"{url.rstrip('/')}/check_mk/api/1.0"
+        self.timeout = timeout
+        self.session = requests.Session()
+        self.session.verify = verify
+        self.session.headers["Authorization"] = f"Bearer {user} {secret}"
+        self.session.headers["Accept"] = "application/json"
+
+    def _check(self, response, ok=(200, 204)):
+        if response.status_code in ok:
+            return response
+        try:
+            data = response.json()
+            detail = data.get("detail") or data.get("title")
+        except ValueError:
+            detail = response.text[:200]
+        raise RuntimeError(f"HTTP {response.status_code}: {re.sub('<[^>]+>', '', str(detail))}")
+
+    def problem_hosts(self):
+        """Hosts that are not UP or are in a downtime: the only ones that need a look."""
+        query = {"op": "or", "expr": [
+            {"op": "!=", "left": "state", "right": "0"},
+            {"op": ">", "left": "scheduled_downtime_depth", "right": "0"},
+        ]}
+        response = self._check(self.session.post(
+            f"{self.url}/domain-types/host/collections/all",
+            json={"columns": HOST_COLUMNS, "query": query},
+            timeout=self.timeout,
+        ))
+        return {entry["extensions"]["name"]: entry["extensions"] for entry in response.json()["value"]}
+
+    def own_downtimes(self):
+        """All downtimes created by this check, host and service ones."""
+        query = {"op": "~", "left": "comment", "right": f"^{MARKER}"}
+        response = self._check(self.session.get(
+            f"{self.url}/domain-types/downtime/collections/all",
+            params={"query": json.dumps(query)},
+            timeout=self.timeout,
+        ))
+        return [entry["extensions"] for entry in response.json()["value"]]
+
+    def schedule(self, host_name, end, comment, with_services):
+        """Fixed downtime from now on for the host and optionally all its services."""
+        start = datetime.now(timezone.utc).isoformat()
+        self._check(self.session.post(
+            f"{self.url}/domain-types/downtime/collections/host",
+            json={
+                "downtime_type": "host",
+                "host_name": host_name,
+                "start_time": start,
+                "end_time": end.isoformat(),
+                "comment": comment,
+            },
+            timeout=self.timeout,
+        ))
+        if with_services:
+            # 422: the host has no services, nothing to schedule
+            self._check(self.session.post(
+                f"{self.url}/domain-types/downtime/collections/service",
+                json={
+                    "downtime_type": "service_by_query",
+                    "query": {"op": "=", "left": "host_name", "right": host_name},
+                    "start_time": start,
+                    "end_time": end.isoformat(),
+                    "comment": comment,
+                },
+                timeout=self.timeout,
+            ), ok=(200, 204, 422))
+
+    def remove(self, host_name):
+        """Delete the downtimes of this check on the host and its services."""
+        self._check(self.session.post(
+            f"{self.url}/domain-types/downtime/actions/delete/invoke",
+            json={
+                "delete_type": "query",
+                "query": {"op": "and", "expr": [
+                    {"op": "=", "left": "host_name", "right": host_name},
+                    {"op": "~", "left": "comment", "right": f"^{MARKER}"},
+                ]},
+            },
+            timeout=self.timeout,
+        ))
+
+
+def evaluate(rules, hosts, downtimes, now):
+    """Decide per host what to do. Returns a list of (host, action, rule, info)."""
+    own = {}
+    for downtime in downtimes:
+        entry = own.setdefault(downtime["host_name"], {"host_end": None, "service_end": None})
+        key = "service_end" if downtime.get("is_service") else "host_end"
+        end = parse_time(downtime["end_time"])
+        if entry[key] is None or end > entry[key]:
+            entry[key] = end
+
+    decisions = []
+    for host_name in sorted(set(hosts) | set(own)):
+        host = hosts.get(host_name)  # missing: UP and in no downtime besides maybe ours on services
+        state = host["state"] if host else 0
+        rule = find_rule(rules, host_name)
+        mine = own.get(host_name)
+
+        if state == 0 or rule is None:
+            if mine:
+                decisions.append((host_name, "remove", rule, "UP again" if state == 0 else "no rule matches any more"))
+            continue
+
+        if state == 2 and not rule.get("include_unreachable"):
+            if mine:
+                decisions.append((host_name, "remove", rule, "UNREACHABLE, not covered by the rule"))
+            continue
+
+        if not host["has_been_checked"] or host["state_type"] != 1:
+            decisions.append((host_name, "wait", rule, "soft state"))
+            continue
+
+        down_for = now - parse_time(host["last_hard_state_change"])
+        if down_for < timedelta(seconds=rule["min_down"]):
+            decisions.append((host_name, "wait", rule, f"{STATE_NAMES[state]} for {human(down_for)}"))
+            continue
+
+        host_end = mine and mine["host_end"]
+        if host_end and host_end - now > RENEW_BEFORE:
+            decisions.append((host_name, "keep", rule, f"{STATE_NAMES[state]} for {human(down_for)}"))
+            continue
+        if not mine and host["scheduled_downtime_depth"]:
+            decisions.append((host_name, "foreign", rule, "already in a downtime set by someone else"))
+            continue
+
+        services_needed = rule.get("include_services", True) and not (
+            mine and mine["service_end"] and mine["service_end"] - now > RENEW_BEFORE
+        )
+        decisions.append((host_name, "renew" if host_end else "schedule", rule,
+                          {"down_for": down_for, "services": services_needed}))
+    return decisions
+
+
+def main(argv=None):
+    args = parse_arguments(argv if argv is not None else sys.argv[1:])
+    now = datetime.now(timezone.utc)
+    try:
+        rules = compile_rules(json.loads(base64.b64decode(args.rules)))
+        api = Api(args.url or local_site_url(), args.user, resolve_secret(args),
+                  not args.no_verify_ssl, args.timeout)
+        hosts = api.problem_hosts()
+        downtimes = api.own_downtimes()
+    except Exception as error:  # pylint: disable=broad-except
+        if args.debug:
+            raise
+        print(f"Cannot query the site: {error}")
+        return 3
+
+    counters = {"in_downtime": 0, "scheduled": 0, "removed": 0, "waiting": 0, "foreign": 0, "errors": 0}
+    details = []
+    for host_name, action, rule, info in evaluate(rules, hosts, downtimes, now):
+        rule_ref = f" (rule {rule['nr']})" if rule else ""
+        if action == "wait":
+            counters["waiting"] += 1
+            details.append(f"{host_name}: {info}, waiting{rule_ref}")
+            continue
+        if action == "keep":
+            counters["in_downtime"] += 1
+            details.append(f"{host_name}: {info}, in downtime{rule_ref}")
+            continue
+        if action == "foreign":
+            counters["foreign"] += 1
+            details.append(f"{host_name}: {info}{rule_ref}")
+            continue
+        try:
+            if action == "remove":
+                if not args.dry_run:
+                    api.remove(host_name)
+                counters["removed"] += 1
+                details.append(f"{host_name}: {info}, downtime removed{rule_ref}")
+            else:
+                end = now + timedelta(seconds=rule["max_duration"])
+                text = rule.get("comment") or "switched off"
+                comment = f"{MARKER} {text}, DOWN since {human(info['down_for'])} ago"
+                if not args.dry_run:
+                    api.schedule(host_name, end, comment, info["services"])
+                counters["scheduled"] += 1
+                counters["in_downtime"] += 1
+                verb = "downtime renewed" if action == "renew" else "downtime set"
+                details.append(f"{host_name}: DOWN for {human(info['down_for'])}, {verb} "
+                               f"until {end.astimezone():%Y-%m-%d %H:%M}{rule_ref}")
+        except (requests.RequestException, RuntimeError) as error:
+            counters["errors"] += 1
+            details.append(f"{host_name}: {action} failed: {error}(!!)")
+
+    summary = (
+        f"{counters['in_downtime']} switched off hosts in downtime, {counters['scheduled']} set, "
+        f"{counters['removed']} removed, {counters['waiting']} waiting"
+    )
+    if counters["foreign"]:
+        summary += f", {counters['foreign']} in other downtimes"
+    if counters["errors"]:
+        summary += f", {counters['errors']} actions failed(!!)"
+    if args.dry_run:
+        summary = "DRY RUN, nothing changed: " + summary
+    print(f"{summary} | " + " ".join(f"{key}={value}" for key, value in counters.items()))
+    for line in details:
+        print(line)
+    return 2 if counters["errors"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
