@@ -38,6 +38,13 @@ Some fixes for `servicegroup_states`. Found these while testing 1.0.0 for groups
   - with the same certificate missing from the CA file: the TLS connection is refused.
   - with one socket refusing connections: the `site_errors` line is written.
 - The rulesets and graphing modules load against the real `cmk.rulesets.v1` and `cmk.graphing.v1`. `Color.GRAY` exists.
-- Not tested on a live site.
+- Tested on a live site (2.5.0p18, CMC) with 22 service groups of 2 to 1773 members. Agent and check function were run read-only against the local Livestatus, the plug-in was not installed:
+  - Counted members, members in a problem state and stale members of 1.1.0 match independent Livestatus queries for all 22 groups (default parameters).
+  - A real case of the first bug: a group with 1773 members, 176 of them CRIT, mode *at least 10 %*. 1.0.0 is OK (176 of 1773 = 9.9 %), 1.1.0 is CRIT (117 members in a downtime are not counted, 176 of 1656 = 10.6 %).
+  - Narrow patterns return the matching groups only.
+  - With one socket which does not exist, 1.1.0 goes WARN (group present) or UNKNOWN (group missing) and names the socket.
+  - A 1.0.0 agent output is processed by the 1.1.0 check.
+  - 0.16 s run time, section size 160 KB (1.0.0: 137 KB).
+- Not tested on the live site: `tls:` sockets (Livestatus over TCP is disabled there), the self-counting case (needs an installed plug-in; only the `check_mk-<plugin>` format of `check_command` was confirmed). `ignore_host_down` did not change the state of any group with the current data.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
