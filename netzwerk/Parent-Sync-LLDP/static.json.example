@@ -1,0 +1,6 @@
+{
+  "_hinweis": "Host -> Liste der Parents (obere Ebene, per LLDP nicht sichtbar). Schluessel mit _ sind Kommentare.",
+  "sw-ber-core-01": ["fw-ber-01"],
+  "sw-ber-core-02": ["fw-ber-01"],
+  "fw-ber-01": ["rt-ber-wan-01"]
+}

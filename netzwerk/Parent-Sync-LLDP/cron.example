@@ -1,0 +1,2 @@
+# ~/etc/cron.d/parent_sync  (Site-Benutzer; nach dem NVDCT-Lauf)
+50 6 * * * $OMD_ROOT/local/bin/parent_sync.py --apply --activate >> $OMD_ROOT/var/log/parent_sync.log 2>&1

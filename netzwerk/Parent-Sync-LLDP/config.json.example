@@ -1,0 +1,9 @@
+{
+  "_hinweis": "Alle Schluessel sind optional (Standardwerte siehe README). Schluessel mit _ sind Kommentare.",
+  "api_user": "parent_sync",
+  "core_regex": "core",
+  "fw_regex": "(^|[-_])(fg\\d*|fgt\\d*|fw[s]?\\d*)([-_]|$)",
+  "ap_regex": "^(apx|ap)-",
+  "ap_staende": 14,
+  "max_aenderungen": 400
+}
