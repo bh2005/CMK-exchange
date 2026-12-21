@@ -1,0 +1,2 @@
+# Skripte mit Shebang brauchen LF, auch beim Auschecken unter Windows
+*.py text eol=lf
