@@ -26,10 +26,12 @@ from cmk.agent_based.v2 import (
 
 
 def _readings(section: Mapping[str, Any]) -> dict[str, float]:
+    # Some devices report 0xFFFFFFFF (4294967295) for sensors without a reading
+    # (seen on PSU sensors of a 5320-16P-4XE) - drop implausible values.
     return {
         name: float(info.temperature)
         for name, info in section.items()
-        if math.isfinite(float(info.temperature))
+        if math.isfinite(float(info.temperature)) and -50.0 <= float(info.temperature) <= 200.0
     }
 
 
