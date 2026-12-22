@@ -1,69 +1,68 @@
-# Eigenes Downtime-Icon für Checkmk
+# Blaues Downtime-Icon für Checkmk 2.5 (lokales Theme)
 
-Ersetzt das rote Downtime-Symbol (Kegel) durch eine eigene Datei, zum Beispiel ein blaues Icon. Services und Hosts in Downtime fallen dadurch in Tabellen, Kacheln und Dashboards deutlicher auf.
+Ersetzt das Downtime-Symbol (Kegel) durch ein blaues Icon. Services und Hosts in Downtime fallen dadurch in Tabellen, Kacheln und Dashboards stärker auf.
 
-Beiliegend: `icon_downtime.svg`, das Original-Icon in Blau (`#1E78E6` und `#1459B3`).
+Umgesetzt als **lokales Theme**: Es lädt das Standard-Theme `modern-dark` und tauscht nur dieses eine Bild per CSS. Alles andere bleibt unverändert. Wer das Theme nicht auswählt, sieht nichts davon.
 
-Geprüft mit **Checkmk 2.5.0p18 (Pro)** im Quelltext und per HTTP-Abruf (die Datei wird ausgeliefert). Die Darstellung in den Ansichten sollte jeder nach dem Einspielen selbst ansehen.
+Geprüft mit **Checkmk 2.5.0p18 (Pro)**, Theme „Dark“. Das blaue Icon erscheint in den Host-Listen.
 
-## Funktionsweise
+## Warum nicht einfach die Icon-Datei ersetzen?
 
-Checkmk sucht Icons zuerst im lokalen Verzeichnis der Site und erst danach im Installationsverzeichnis. Eine Datei mit dem gleichen Namen im lokalen Verzeichnis ersetzt also das mitgelieferte Icon. Das Original wird nicht verändert und Updates überschreiben die lokale Datei nicht.
+In Checkmk 2.4 und älter genügte es, `icon_downtime.svg` unter `local/share/check_mk/web/htdocs/themes/…/images/` abzulegen. **In 2.5 funktioniert das nicht mehr**: Die Icons stecken mit Hash im Dateinamen im mitgelieferten Frontend-Paket (`cmk-frontend-vue/assets/icon_downtime-<hash>.svg`) und werden als `<img class="cmk-icon" src="…">` gezeichnet. Eine lokale Datei mit dem alten Namen wird nie angefragt. Deshalb wird das Bild hier per CSS ersetzt.
 
-Suchreihenfolge (Auszug aus dem Quelltext, `cmk/gui/theme/_theme_type.py`):
+## Dateien
 
-1. `themes/<aktives Theme>/images/icon_<name>.svg`, danach `.png`, jeweils zuerst lokal, dann im Standard
-2. `themes/facelift/images/icon_<name>.svg` und `.png` (die Basis aller Themes)
-3. `images/icons/<name>.png`
-
-SVG hat vor PNG Vorrang.
+```
+dark-downtime/
+├── theme.json              Name im Auswahlmenü
+├── theme.css               lädt modern-dark, ersetzt das Downtime-Bild
+└── images/
+    └── downtime_blue.svg   das blaue Icon
+```
 
 ## Installation
 
 Als `root` auf dem Checkmk-Server (`SITE` durch den Site-Namen ersetzen):
 
 ```bash
-D=/omd/sites/SITE/local/share/check_mk/web/htdocs/themes/facelift/images
-mkdir -p $D
-install -o SITE -g SITE -m 644 icon_downtime.svg $D/icon_downtime.svg
-chown SITE:SITE /omd/sites/SITE/local/share/check_mk/web/htdocs/themes \
-    /omd/sites/SITE/local/share/check_mk/web/htdocs/themes/facelift $D
+T=/omd/sites/SITE/local/share/check_mk/web/htdocs/themes
+mkdir -p $T
+cp -r dark-downtime $T/
+chown -R SITE:SITE $T
+find $T -type d -exec chmod 755 {} \;
+find $T -type f -exec chmod 644 {} \;
 ```
 
-Ein Neustart der Site ist nicht nötig. Im Browser Strg+F5 drücken.
+Ein Neustart der Site ist nicht nötig. Test (nach dem Login): `https://SERVER/SITE/check_mk/themes/dark-downtime/theme.css` liefert die CSS-Datei.
 
-Test: `https://SERVER/SITE/check_mk/themes/facelift/images/icon_downtime.svg` (nach dem Login) zeigt das blaue Icon.
+## Theme auswählen
 
-Soll die Änderung nur für ein Theme gelten, legt man die Datei stattdessen unter `themes/modern-dark/images/` bzw. dem Ordner des gewünschten Themes ab.
+Pro Benutzer: **Benutzermenü → Edit profile → Interface theme → „Dark (Downtime blau)“**, speichern, Seite hart neu laden (Strg+F5).
 
-## Eigenes Icon verwenden
+Für alle Benutzer lässt sich das Standard-Theme in den globalen Einstellungen setzen (Setup → General → Global settings → Interface theme).
 
-- Dateiname muss `icon_downtime.svg` (oder `icon_downtime.png`) lauten.
-- Das Original hat das Seitenverhältnis 320 × 394 (`viewBox="0 0 320 394"`). Ein Icon mit ähnlichem Format wird nicht verzerrt.
-- Farben stehen im Original im `<style>`-Block (`.st0`, `.st1`, `.st2`) und lassen sich dort ändern.
+## Anpassen
 
-## Größer darstellen (optional)
+- **Anderes Icon:** `images/downtime_blue.svg` ersetzen. Das mitgelieferte ist das Original-Icon (320 × 394) mit anderen Farben (`#1E78E6`, `#1459B3`). Die Farben stehen im `<style>`-Block der Datei.
+- **Größer darstellen:** Zur Regel in `theme.css` Maße ergänzen, zum Beispiel `width: 18px; height: 22px;`. Das wirkt nur auf das Downtime-Icon.
+- **Helles Theme:** Die erste Zeile in `theme.css` auf `@import url("../facelift/theme.css");` ändern und das Theme umbenennen (`theme.json`, Ordnername).
 
-Das Icon bleibt klein, weil Checkmk die Größe vorgibt. Wer es vergrößern will, braucht zusätzlich eine CSS-Regel in einem eigenen Theme, zum Beispiel:
+## Wichtig zu wissen
 
-```css
-img.icon, img.iconbutton { height: 24px; width: 24px; }
-```
+- Ein lokales Theme **ersetzt** das Basis-Theme vollständig. Deshalb lädt `theme.css` zuerst das Original per `@import`. Ohne diese Zeile wäre die Oberfläche ungestaltet.
+- Die Regel erkennt das Bild am Dateinamen `icon_downtime-`. Checkmk kann diesen Namen oder die Icon-Technik in einer späteren Version ändern. Nach einem Update prüfen, ob das blaue Icon noch erscheint.
+- Das Icon ersetzt das Downtime-Symbol überall, wo Checkmk es zeigt, bei Hosts und bei Services.
+- Services eines Hosts in Downtime bekommen ein anderes Symbol (Ordner mit Emblem). Dieses bleibt unverändert.
+- Die Kachel selbst wird nicht blau. Die Kachel-Ansicht setzt ihre Farbe nur aus dem Status (`sstate0` bis `sstate3`), eine Klasse für Downtime gibt es nicht.
 
-Das wirkt auf **alle** Icons, nicht nur auf Downtime. Der Vorschlag stammt aus dem Forum und ist für 2.5 nicht von mir geprüft.
+## Alternative ohne Theme
 
-## Einschränkungen
-
-- Das Icon ist nur ein Symbol. Die Kachel selbst wird dadurch nicht blau. Die Kachel-Ansicht setzt ihre Farbe ausschließlich aus dem Status (`sstate0` bis `sstate3`), es gibt keine CSS-Klasse für Downtime.
-- Das Icon gilt überall, wo Checkmk das Downtime-Symbol zeigt, also auch für Hosts. Das Symbol "Host in Downtime" im Ordner-Stil (`emblem_downtime.svg`) bleibt unverändert.
-- Nach einem größeren Update lohnt ein Blick, ob Checkmk das Icon umbenannt hat.
-
-## Alternative ohne Eingriff in Checkmk
-
-Services in Downtime lassen sich im Dashboard über den Filter **Service in Downtime** trennen: Ein Widget mit „Downtime = nein“ zeigt die normalen Statusfarben, ein zweites mit „Downtime = ja“ trägt eine eigene Überschrift wie „In Wartung“. Zusätzlich lässt sich in einer geklonten View die Spalte „Service in Downtime“ in die Kachel aufnehmen.
+Services in Downtime lassen sich im Dashboard über den Filter **Service in Downtime** trennen: Ein Widget mit „Downtime = nein“ zeigt die normalen Statusfarben, ein zweites mit „Downtime = ja“ trägt eine eigene Überschrift wie „In Wartung“. In einer geklonten View lässt sich außerdem die Spalte „Service in Downtime“ in die Kachel aufnehmen.
 
 ## Deinstallation
 
+Zuerst im Profil wieder das Theme „Dark“ wählen, dann:
+
 ```bash
-rm /omd/sites/SITE/local/share/check_mk/web/htdocs/themes/facelift/images/icon_downtime.svg
+rm -r /omd/sites/SITE/local/share/check_mk/web/htdocs/themes/dark-downtime
 ```

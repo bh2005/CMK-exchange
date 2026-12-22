@@ -1,0 +1,9 @@
+/* Lokales Theme: Standard-Theme "modern-dark" plus blaues Downtime-Icon */
+@import url("../modern-dark/theme.css");
+
+/* Checkmk 2.5 zeigt Icons als <img class="cmk-icon" src=".../icon_downtime-<hash>.svg">.
+   Das Bild wird per CSS "content" ersetzt. "icon_downtime-" trifft nicht
+   icon_downtime_for_report oder icon_alert_downtime. */
+img.cmk-icon[src*="icon_downtime-"] {
+  content: url("images/downtime_blue.svg");
+}
