@@ -54,6 +54,50 @@ Alternativ per Datei (`~/var/check_mk/web/<benutzer>/user_dashboards.mk`) oder p
 
 Das Dashboard wird mit `'public': True` für alle Benutzer sichtbar, mit `'topic': 'overview'` erscheint es im Menü unter *Monitor → Overview*.
 
+### Vollständiger Dashboard-Eintrag
+
+So sieht der gesamte Eintrag in `user_dashboards.mk` aus. Die meisten Felder sind Standardwerte, die Checkmk beim Anlegen in der GUI selbst setzt (auch `mtime`). Von Hand ändert man die Datei besser nicht, die GUI ist der einfachere Weg.
+
+```python
+'tools': {
+    'name': 'tools',
+    'title': 'Tools und Links',
+    'description': 'Linkseite zu den internen Werkzeugen',
+    'owner': 'cmkadmin',
+    'topic': 'overview',
+    'sort_index': 10,
+    'public': True,
+    'hidden': False,
+    'hidebutton': False,
+    'show_title': True,
+    'add_context_to_title': False,
+    'icon': None,
+    'is_show_more': False,
+    'packaged': False,
+    'public_token_id': None,
+    'layout': {'type': 'relative_grid'},
+    'context': {},
+    'single_infos': [],
+    'mandatory_context_filters': [],
+    'embedded_views': {},
+    'link_from': {},
+    'main_menu_search_terms': [],
+    'widgets': {
+        'tools-0': {
+            'type': 'url',
+            'url': '/SITE/check_mk/tools_links.html',
+            'title': 'Tools',
+            'show_title': False,
+            'background': True,
+            'position': (1, 1),
+            'size': (0, 0),
+            'reload_on_resize': False,
+            'single_infos': [],
+        },
+    },
+},
+```
+
 ## Links ändern
 
 Die Seite ist in drei Bausteine aufgeteilt:
