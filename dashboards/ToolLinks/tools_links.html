@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Tools</title>
+<style>
+  body { margin: 0; padding: 14px; font: 14px "Segoe UI", Arial, sans-serif; background: transparent; color: #222; }
+  h2 { font-size: 14px; margin: 16px 0 8px; color: #2bb39a; text-transform: uppercase; letter-spacing: .05em; }
+  h2:first-child { margin-top: 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+  a { display: block; padding: 10px 12px; border: 1px solid #c9d3d1; border-left: 4px solid #00594f; border-radius: 6px;
+      background: #fff; color: #222; text-decoration: none; }
+  a:hover { background: #eef5f4; }
+  a b { display: block; font-size: 15px; }
+  a span { color: #666; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<h2>Monitoring</h2>
+<div class="grid">
+  <a href="https://monitoring.example.com/prod/" target="_blank" rel="noopener"><b>Checkmk Produktion</b><span>Hauptsite</span></a>
+  <a href="https://monitoring.example.com/test/" target="_blank" rel="noopener"><b>Checkmk Test</b><span>Testsite</span></a>
+  <a href="https://monitoring.example.com/grafana/" target="_blank" rel="noopener"><b>Grafana</b><span>Grafiken</span></a>
+</div>
+
+<h2>Dokumentation &amp; Planung</h2>
+<div class="grid">
+  <a href="https://wiki.example.com/" target="_blank" rel="noopener"><b>Wiki</b><span>Betriebsdokumentation</span></a>
+  <a href="https://plan.example.com/" target="_blank" rel="noopener"><b>Projektplanung</b><span>Aufgaben und Termine</span></a>
+</div>
+
+<h2>Netzwerk &amp; Dienste</h2>
+<div class="grid">
+  <a href="https://speedtest.example.com/" target="_blank" rel="noopener"><b>Speedtest</b><span>LibreSpeed</span></a>
+  <a href="https://ntp.example.com/" target="_blank" rel="noopener"><b>NTP-WebUI</b><span>Zeitserver</span></a>
+</div>
+
+</body>
+</html>
