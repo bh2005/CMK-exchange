@@ -1,0 +1,33 @@
+# SMSEagle API v2 - Gateway-Profile auf dem Checkmk-Server
+#
+# Ablegen als  ~/etc/smseagle_api_v2.conf  (Site-Benutzer, Rechte 600).
+# Benutzer, die in Checkmk eine eigene Benachrichtigung anlegen, muessen dann weder die URL
+# noch den API-Token kennen: Sie waehlen die Methode "SMSEagle API v2" und lassen URL und Token leer
+# (oder tragen im Feld "Gateway profile" den Namen eines Abschnitts ein, Standard ist "default").
+#
+# Den Token NICHT hier eintragen, sondern im Passwortspeicher anlegen
+# (Setup > General > Passwords) und hier nur dessen ID angeben (token_id).
+# Neue oder geaenderte Passwoerter werden erst nach der naechsten Aktivierung von Aenderungen
+# vom Benachrichtigungsskript gelesen.
+
+[default]
+url = https://smseagle.example.com
+token_id = smseagle_api_token
+modem_no = 1
+verify_ssl = true
+# ID der TTS-Stimme (Gateway: Calls > TTS voice models), Standard 1
+voice_id = 1
+
+# Ausweichgeraet (optional): wird nur benutzt, wenn das erste nicht erreichbar ist oder ablehnt
+#failover_url = https://smseagle2.example.com
+#failover_token_id = smseagle_api_token_2
+#failover_modem_no = 1
+
+# false = URL, Token, Ausweichgeraet, Modem und Zertifikatspruefung aus der Regel werden ignoriert,
+# es gilt immer diese Datei (Standard: true, eine Regel mit eigener URL und eigenem Token ueberschreibt)
+#allow_rule_override = false
+
+# Weitere Profile, in der Regel im Feld "Gateway profile" waehlbar
+#[wartung]
+#url = https://smseagle3.example.com
+#token_id = smseagle_api_token_3

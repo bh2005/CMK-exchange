@@ -9,44 +9,39 @@ The rule spec name must match the file name of the notification script
 
 from cmk.rulesets.v1 import Help, Label, Title
 from cmk.rulesets.v1.form_specs import (
-    BooleanChoice,
     CascadingSingleChoice,
     CascadingSingleChoiceElement,
     DefaultValue,
     DictElement,
     Dictionary,
     FixedValue,
-    InputHint,
     Integer,
     MultilineText,
-    Password,
-    String,
-    migrate_to_password,
 )
-from cmk.rulesets.v1.form_specs.validators import NumberInRange, Url, UrlProtocol
+from cmk.rulesets.v1.form_specs.validators import NumberInRange
 from cmk.rulesets.v1.rule_specs import NotificationParameters, Topic
 
-_URL_VALIDATOR = Url(protocols=[UrlProtocol.HTTP, UrlProtocol.HTTPS])
+
+def _migrate_message_type(value: object) -> tuple[str, object]:
+    """Older rules stored a voice ID with the TTS call; it now comes from the gateway profile."""
+    if isinstance(value, (tuple, list)) and len(value) == 2:
+        if value[0] == "call_tts":
+            return ("call_tts", None)
+        return (str(value[0]), value[1])
+    return ("sms", None)
 
 
-def _url(title: str, help_text: str) -> String:
-    return String(
-        title=Title(title),
-        help_text=Help(help_text),
-        prefill=InputHint("https://smseagle.example.com"),
-        custom_validate=(_URL_VALIDATOR,),
-    )
-
-
-def _token(title: str) -> Password:
-    return Password(
-        title=Title(title),
-        help_text=Help(
-            "API access token of the SMSEagle device. Create it in the SMSEagle web "
-            "interface under Users > Access to API."
-        ),
-        migrate=migrate_to_password,
-    )
+# Settings that are not shown any more (gateway, token, failover, modem, certificate check):
+# they come from the gateway profile in etc/smseagle_api_v2.conf. Rules that still carry them
+# stay valid and the notification script keeps honouring them.
+_HIDDEN = (
+    "gateway_profile",
+    "primary_url",
+    "primary_token",
+    "secondary",
+    "modem_no",
+    "verify_ssl",
+)
 
 
 def _form() -> Dictionary:
@@ -54,49 +49,13 @@ def _form() -> Dictionary:
         title=Title("SMSEagle API v2"),
         help_text=Help(
             "Sends notifications through an SMSEagle hardware SMS gateway using API v2: "
-            "as SMS, text-to-speech call or WAV file call. The recipients are taken from "
-            "the pager address of the contact: phone numbers, contacts:<IDs> and "
+            "as SMS, text-to-speech call or WAV file call. The gateway (URL, token, modem, "
+            "voice) is configured by the administrator on the server. The recipients are taken "
+            "from the pager address of the contact: phone numbers, contacts:<IDs> and "
             "groups:<IDs> of the SMSEagle phonebook, separated by semicolons."
         ),
+        ignored_elements=_HIDDEN,
         elements={
-            "primary_url": DictElement(
-                parameter_form=_url("SMSEagle URL", "Base URL of the SMSEagle device."),
-                required=True,
-            ),
-            "primary_token": DictElement(
-                parameter_form=_token("Access token"),
-                required=True,
-            ),
-            "secondary": DictElement(
-                parameter_form=Dictionary(
-                    title=Title("Failover device"),
-                    help_text=Help(
-                        "Second SMSEagle device. It is used only when the first device "
-                        "cannot be reached or rejects the request."
-                    ),
-                    elements={
-                        "url": DictElement(
-                            parameter_form=_url("URL", "Base URL of the failover device."),
-                            required=True,
-                        ),
-                        "token": DictElement(
-                            parameter_form=_token("Access token"),
-                            required=True,
-                        ),
-                        "modem_no": DictElement(
-                            parameter_form=Integer(
-                                title=Title("Modem number"),
-                                help_text=Help(
-                                    "Modem of the failover device. Without this setting the "
-                                    "modem number of the first device is used."
-                                ),
-                                prefill=DefaultValue(1),
-                                custom_validate=(NumberInRange(min_value=1, max_value=8),),
-                            ),
-                        ),
-                    },
-                ),
-            ),
             "message_type": DictElement(
                 parameter_form=CascadingSingleChoice(
                     title=Title("Message type"),
@@ -109,14 +68,9 @@ def _form() -> Dictionary:
                         CascadingSingleChoiceElement(
                             name="call_tts",
                             title=Title("Voice call, text-to-speech"),
-                            parameter_form=Integer(
-                                title=Title("Voice model ID"),
-                                help_text=Help(
-                                    "ID of the TTS voice model, see Calls > TTS voice models "
-                                    "on the SMSEagle device."
-                                ),
-                                prefill=DefaultValue(1),
-                                custom_validate=(NumberInRange(min_value=1),),
+                            parameter_form=FixedValue(
+                                value=None,
+                                label=Label("Read the message out (voice from the gateway profile)"),
                             ),
                         ),
                         CascadingSingleChoiceElement(
@@ -134,26 +88,9 @@ def _form() -> Dictionary:
                         ),
                     ],
                     prefill=DefaultValue("sms"),
+                    migrate=_migrate_message_type,
                 ),
                 required=True,
-            ),
-            "modem_no": DictElement(
-                parameter_form=Integer(
-                    title=Title("Modem number"),
-                    help_text=Help("Modem of the SMSEagle device used for sending."),
-                    prefill=DefaultValue(1),
-                    custom_validate=(NumberInRange(min_value=1, max_value=8),),
-                ),
-            ),
-            "verify_ssl": DictElement(
-                parameter_form=BooleanChoice(
-                    title=Title("Certificate verification"),
-                    label=Label("Verify the TLS certificate of the SMSEagle device"),
-                    help_text=Help(
-                        "Switch this off only for devices with a self-signed certificate."
-                    ),
-                    prefill=DefaultValue(True),
-                ),
             ),
             "message_template": DictElement(
                 parameter_form=MultilineText(
@@ -163,10 +100,13 @@ def _form() -> Dictionary:
                         "'[CRIT] host/service: output', cut to 160 characters. Checkmk "
                         "macros like $HOSTNAME$, $HOSTALIAS$, $HOSTADDRESS$, $HOSTSHORTSTATE$, "
                         "$HOSTOUTPUT$, $SERVICEDESC$, $SERVICESHORTSTATE$, $SERVICEOUTPUT$ and "
-                        "$NOTIFICATIONTYPE$ are replaced. A template is not shortened."
+                        "$NOTIFICATIONTYPE$ are replaced. For host notifications the service macros carry "
+                        "the host data ($SERVICEDESC$ becomes 'Host'). A template is not shortened. "
+                        "For a voice call write it like speech, with short sentences and full stops, "
+                        "e.g. 'Achtung. . $HOSTNAME$ . $SERVICEDESC$ . ist . $SERVICESHORTSTATE$'."
                     ),
                     monospaced=True,
-                    prefill=InputHint("[$SERVICESHORTSTATE$] $HOSTNAME$/$SERVICEDESC$: $SERVICEOUTPUT$"),
+                    prefill=DefaultValue("[$SERVICESHORTSTATE$] $HOSTNAME$/$SERVICEDESC$: $SERVICEOUTPUT$"),
                 ),
             ),
         },

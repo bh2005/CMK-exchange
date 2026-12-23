@@ -16,9 +16,17 @@ Exit codes (Checkmk notification spooler):
     1  temporary failure, Checkmk retries the notification
     2  permanent failure, no retry (configuration error, rejected request)
 
+Gateway settings (URL, access token, failover, modem, TLS check) can be kept
+on the Checkmk server so that users creating their own notification rule do
+not have to know them: $OMD_ROOT/etc/smseagle_api_v2.conf, see the README.
+The access token is referenced by its ID in the Checkmk password store.
+Rule parameters with an own URL and token still work and take precedence,
+unless the profile in the file sets allow_rule_override = false.
+
 Checkmk 2.4 / 2.5, SMSEagle API v2.
 """
 
+import configparser
 import json
 import logging
 import os
@@ -29,10 +37,12 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPSHandler, ProxyHandler, Request, build_opener
 
+import cmk.utils.password_store
 from cmk.notification_plugins import utils
 
 PLUGIN_NAME = "smseagle_api_v2"
 TIMEOUT = 30
+DEFAULT_PROFILE = "default"
 
 EXIT_OK = 0
 EXIT_TEMPORARY = 1
@@ -113,24 +123,122 @@ def get_int(context: dict[str, str], key: str, default: int) -> int:
         raise ConfigError(f"{key} is not a number: {value!r}") from exc
 
 
+def conf_path() -> str:
+    """Server side gateway configuration; SMSEAGLE_API_V2_CONF overrides it for tests."""
+    override = os.environ.get("SMSEAGLE_API_V2_CONF")
+    if override:
+        return override
+    return os.path.join(os.environ.get("OMD_ROOT", ""), "etc", f"{PLUGIN_NAME}.conf")
+
+
+def load_profile(name: str) -> dict[str, str] | None:
+    """
+    Read one gateway profile from the server side file (INI format).
+    Returns None when there is no file, raises ConfigError for a missing profile.
+    """
+    path = conf_path()
+    if not os.path.isfile(path):
+        return None
+    try:
+        mode = os.stat(path).st_mode & 0o077
+        parser = configparser.ConfigParser(interpolation=None)
+        with open(path, encoding="utf-8") as handle:
+            parser.read_file(handle)
+    except (OSError, configparser.Error) as exc:
+        raise ConfigError(f"cannot read {path}: {exc}") from exc
+    if not parser.has_section(name):
+        raise ConfigError(f"gateway profile {name!r} not found in {path}")
+    profile = {key: value.strip() for key, value in parser.items(name)}
+    if mode and (profile.get("token") or profile.get("failover_token")):
+        LOG.warning("%s contains a plain text token and is readable by others, use token_id", path)
+    return profile
+
+
+def profile_token(profile: dict[str, str], prefix: str) -> str | None:
+    """Access token of a profile: password store ID (token_id) or, discouraged, plain text."""
+    store_id = profile.get(f"{prefix}token_id", "")
+    if store_id:
+        try:
+            token = cmk.utils.password_store.extract(store_id)
+        except Exception as exc:  # MKGeneralException: entry missing, or not activated yet
+            raise ConfigError(
+                f"password store entry {store_id!r} not available (missing or not activated): {exc}"
+            ) from exc
+        if not token:
+            raise ConfigError(f"password store entry {store_id!r} is empty")
+        return token
+    return profile.get(f"{prefix}token") or None
+
+
+def profile_bool(profile: dict[str, str], key: str, default: bool) -> bool:
+    value = profile.get(key, "")
+    if value == "":
+        return default
+    return value.lower() in ("true", "1", "yes", "on")
+
+
+def profile_int(profile: dict[str, str], key: str, default: int) -> int:
+    value = profile.get(key, "")
+    if value == "":
+        return default
+    try:
+        return int(value)
+    except ValueError as exc:
+        raise ConfigError(f"{key} in the gateway profile is not a number: {value!r}") from exc
+
+
 def read_config(context: dict[str, str]) -> dict[str, Any]:
     """Collect all rule parameters, raise ConfigError when required ones are missing."""
-    primary_url = context.get("PARAMETER_PRIMARY_URL", "").strip()
-    primary_token = get_password(context, "PARAMETER_PRIMARY_TOKEN")
-    if not primary_url or not primary_token:
-        raise ConfigError("primary SMSEagle URL or access token missing in the notification rule")
+    profile_name = context.get("PARAMETER_GATEWAY_PROFILE", "").strip() or DEFAULT_PROFILE
+    rule_url = context.get("PARAMETER_PRIMARY_URL", "").strip()
+    rule_token = get_password(context, "PARAMETER_PRIMARY_TOKEN")
+    rule_has_gateway = bool(rule_url and rule_token)
 
-    modem_no = get_int(context, "PARAMETER_MODEM_NO", 1)
-    servers = [("primary", primary_url, primary_token, modem_no)]
+    profile = load_profile(profile_name)
+    if profile is None and not rule_has_gateway:
+        raise ConfigError(
+            f"no gateway configured: set URL and token in the rule or create {conf_path()}"
+        )
 
-    secondary_url = context.get("PARAMETER_SECONDARY_URL", "").strip()
-    secondary_token = get_password(context, "PARAMETER_SECONDARY_TOKEN")
-    if secondary_url and secondary_token:
-        # own modem number for the failover device, the SIM may sit in another slot
-        secondary_modem = get_int(context, "PARAMETER_SECONDARY_MODEM_NO", modem_no)
-        servers.append(("secondary", secondary_url, secondary_token, secondary_modem))
-    elif secondary_url or secondary_token:
-        LOG.warning("Secondary SMSEagle needs URL and token, failover disabled")
+    locked = profile is not None and not profile_bool(profile, "allow_rule_override", True)
+    if locked and rule_has_gateway:
+        LOG.info("Gateway settings of the rule ignored, profile %r does not allow overriding", profile_name)
+    use_rule = rule_has_gateway and not locked
+
+    servers: list[tuple[str, str, str, int]] = []
+    if use_rule:
+        modem_no = get_int(context, "PARAMETER_MODEM_NO", 1)
+        verify_ssl = get_bool(context, "PARAMETER_VERIFY_SSL", True)
+        servers.append(("primary", rule_url, rule_token, modem_no))
+        secondary_url = context.get("PARAMETER_SECONDARY_URL", "").strip()
+        secondary_token = get_password(context, "PARAMETER_SECONDARY_TOKEN")
+        if secondary_url and secondary_token:
+            # own modem number for the failover device, the SIM may sit in another slot
+            secondary_modem = get_int(context, "PARAMETER_SECONDARY_MODEM_NO", modem_no)
+            servers.append(("secondary", secondary_url, secondary_token, secondary_modem))
+        elif secondary_url or secondary_token:
+            LOG.warning("Secondary SMSEagle needs URL and token, failover disabled")
+    else:
+        assert profile is not None
+        url = profile.get("url", "")
+        token = profile_token(profile, "")
+        if not url or not token:
+            raise ConfigError(f"gateway profile {profile_name!r} needs url and token_id")
+        # modem number and TLS check of the rule apply only if the profile is not locked
+        modem_no = profile_int(profile, "modem_no", 1)
+        verify_ssl = profile_bool(profile, "verify_ssl", True)
+        if not locked:
+            modem_no = get_int(context, "PARAMETER_MODEM_NO", modem_no)
+            verify_ssl = get_bool(context, "PARAMETER_VERIFY_SSL", verify_ssl)
+        servers.append(("primary", url, token, modem_no))
+        failover_url = profile.get("failover_url", "")
+        failover_token = profile_token(profile, "failover_")
+        if failover_url and failover_token:
+            servers.append(
+                ("secondary", failover_url, failover_token, profile_int(profile, "failover_modem_no", modem_no))
+            )
+        elif failover_url or failover_token:
+            LOG.warning("Failover in profile %r needs failover_url and failover_token_id", profile_name)
 
     message_type = context.get("PARAMETER_MESSAGE_TYPE_1", "sms").strip() or "sms"
     if message_type not in ENDPOINTS:
@@ -141,11 +249,13 @@ def read_config(context: dict[str, str]) -> dict[str, Any]:
         "servers": servers,
         "message_type": message_type,
         "modem_no": modem_no,
-        "verify_ssl": get_bool(context, "PARAMETER_VERIFY_SSL", True),
+        "verify_ssl": verify_ssl,
         "template": context.get("PARAMETER_MESSAGE_TEMPLATE", ""),
     }
     if message_type == "call_tts":
-        config["voice_id"] = int(choice_value) if choice_value.isdigit() else 1
+        config["voice_id"] = (
+            int(choice_value) if choice_value.isdigit() else profile_int(profile, "voice_id", 1) if profile else 1
+        )
     elif message_type == "wave":
         if not choice_value.isdigit():
             raise ConfigError("message type 'wave' needs a WAV file ID")
@@ -203,6 +313,14 @@ def parse_recipients(pager: str) -> dict[str, list]:
 def build_message(context: dict[str, str], template: str) -> str:
     """Message text from the template, or a short default suited for SMS."""
     if template.strip():
+        if context.get("WHAT") != "SERVICE":
+            # host notification: let the service macros of a shared template carry the host data
+            context = {
+                **context,
+                "SERVICEDESC": "Host",
+                "SERVICESHORTSTATE": context.get("HOSTSHORTSTATE", ""),
+                "SERVICEOUTPUT": context.get("HOSTOUTPUT", ""),
+            }
         return utils.substitute_context(template.strip(), context)
 
     hostname = context.get("HOSTNAME", "unknown")

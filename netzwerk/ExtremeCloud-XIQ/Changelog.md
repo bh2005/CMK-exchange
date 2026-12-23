@@ -3,6 +3,14 @@
 Special agent for ExtremeCloud IQ (XIQ) for Checkmk. Newest version first.
 Package name: `xiq_cloud_agent`
 
+## 0.4.7 – 2026-12-23 (Checkmk 2.5.0 or newer)
+
+### New
+- Piggyback hosts for switches (option *Piggyback hosts for switches*) now carry
+  the same XIQ host labels as the APs: `xIq/device_type` (`switch`), `xIq/model`,
+  `xIq/location` and `xIq/connectivity`. Only `libexec/agent_xiq` changed; no rule
+  changes needed.
+
 ## 0.4.6 – 2026-12-14 (Checkmk 2.5.0 or newer)
 
 ### New

@@ -1032,9 +1032,17 @@ def select_switch_candidates(
 
 
 def _print_piggy_switch(dev: Dict[str, Any]) -> None:
-    # No check plugin reads this section on purpose: it only announces the
-    # host to the DCD and adds no services or labels to existing switch hosts.
+    # The xiq_switch_info section is not read by a check plugin on purpose: it
+    # announces the host to the DCD. The labels give switches the same XIQ
+    # labels as the APs.
     print(f"<<<<{dev['hostname']}>>>>")
+    print("<<<labels:sep(0)>>>")
+    print(json.dumps({
+        "xIq/device_type": "switch",
+        "xIq/model": dev.get("product_type", "") or "",
+        "xIq/location": _shorten_location(dev.get("locations") or dev.get("location") or []),
+        "xIq/connectivity": "CONNECTED" if dev.get("connected", False) else "DISCONNECTED",
+    }, ensure_ascii=False))
     print("<<<xiq_switch_info:sep(124)>>>")
     print(
         f"{dev['hostname']}|{dev.get('ip_address', '')}|{dev.get('product_type', '')}|"

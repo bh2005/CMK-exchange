@@ -15,11 +15,11 @@ Dieses Paket bietet eine  Integration für **Extreme Networks CloudIQ**. Es übe
 
 ## 1. Installation
 
-1. MKP-Paket (`mkp/xiq_cloud_agent-0.4.6.mkp`, Checkmk 2.5.0 oder neuer) herunterladen oder aus dem Repo bauen. Ein Update wird einfach über die alte Version installiert, Regeln müssen nicht angepasst werden.
+1. MKP-Paket (`mkp/xiq_cloud_agent-0.4.7.mkp`, Checkmk 2.5.0 oder neuer) herunterladen oder aus dem Repo bauen. Ein Update wird einfach über die alte Version installiert, Regeln müssen nicht angepasst werden.
 2. Installation via GUI (**Setup > Extensions**) oder CLI:
 ```bash
-mkp add xiq_cloud_agent-0.4.6.mkp
-mkp enable xiq_cloud_agent 0.4.6
+mkp add xiq_cloud_agent-0.4.7.mkp
+mkp enable xiq_cloud_agent 0.4.7
 
 ```
 
@@ -132,6 +132,10 @@ Prüfe, ob die Sektion `<<<cmk_host_attributes:sep(0)>>>` die korrekte `ipaddres
 ## 7. Änderungen
 
 Ausführlich: [Changelog.md](Changelog.md).
+
+**0.4.7**
+
+* Piggyback-Hosts für Switches bekommen dieselben XIQ-Labels wie die APs: `xIq/device_type` (= `switch`), `xIq/model`, `xIq/location`, `xIq/connectivity`.
 
 **0.4.6**
 
