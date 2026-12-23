@@ -40,14 +40,15 @@ class XIQParams(BaseModel):
 # ---------------------------------------------------------------------
 def _commands(params: XIQParams, host_config: HostConfig) -> Iterator[SpecialAgentCommand]:
     """
-    Build the special agent command-line argument list. The password is passed
-    as plain text using Secret.unsafe() to the agent process (as per Checkmk's
-    server-side call convention).
+    Build the special agent command-line argument list. The password is passed as
+    a Secret object: Checkmk replaces it with a reference to the password store
+    ("--password-id"), so it never appears in the process list. The agent resolves
+    it with cmk.password_store.v1_unstable.
     """
-    args: list[str] = [
+    args: list[str | Secret] = [
         "--url", params.url,
         "--username", params.username,
-        "--password", params.password.unsafe(),  # pass secret in plain text to the agent
+        "--password-id", params.password,  # Secret object: Checkmk passes a password store reference
         "--timeout", str(params.timeout),
         "--host", host_config.name,
     ]

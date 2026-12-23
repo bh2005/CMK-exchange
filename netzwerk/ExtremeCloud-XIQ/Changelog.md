@@ -3,6 +3,16 @@
 Special agent for ExtremeCloud IQ (XIQ) for Checkmk. Newest version first.
 Package name: `xiq_cloud_agent`
 
+## 0.4.8 – 2026-12-23 (Checkmk 2.5.0 or newer)
+
+### Security
+- The XIQ password is no longer passed as plain text on the command line
+  (`Secret.unsafe()`). The server-side call hands the secret to Checkmk, which
+  passes a password store reference (`--password-id`); the agent resolves it with
+  `cmk.password_store.v1_unstable`. The password no longer shows up in the
+  process list. `--password` remains for manual debugging only. No rule changes
+  needed, the update is installed over the old version.
+
 ## 0.4.7 – 2026-12-23 (Checkmk 2.5.0 or newer)
 
 ### New

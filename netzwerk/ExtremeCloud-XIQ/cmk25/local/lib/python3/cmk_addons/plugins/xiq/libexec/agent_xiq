@@ -48,6 +48,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Dict, List, Optional, Tuple, Iterable
 
 import requests
+from cmk.password_store.v1_unstable import parser_add_secret_option, resolve_secret_option
 
 # Local helpers (keep names as used by your checks/inventory)
 from cmk_addons.plugins.xiq.agent_based.common import (
@@ -65,7 +66,9 @@ def parse_args() -> argparse.Namespace:
 
     p.add_argument("--url", default="https://api.extremecloudiq.com")
     p.add_argument("--username", required=True)
-    p.add_argument("--password", required=True)
+    # Password: "--password-id" (reference into the Checkmk password store, used by the
+    # server-side call) or "--password" (only for manual debugging on the command line)
+    parser_add_secret_option(p, long="--password", help="XIQ password", required=True)
     p.add_argument("--timeout", type=int, default=30)
     p.add_argument("--host", required=True)
     p.add_argument("--no-cert-check", action="store_true")
@@ -85,7 +88,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--clients-views", default="FULL")
     p.add_argument("--clients-sort-order", default="ASC")
 
-    return p.parse_args()
+    args = p.parse_args()
+    args.password = resolve_secret_option(args, "password").reveal()
+    return args
 
 
 # ---------------------------------------------------------------------
