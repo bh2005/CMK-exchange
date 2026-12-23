@@ -1,0 +1,338 @@
+diff --git a/agent_based/jsonpath_check.py b/agent_based/jsonpath_check.py
+index 31a1f23..c3f0bd8 100644
+--- a/agent_based/jsonpath_check.py
++++ b/agent_based/jsonpath_check.py
+@@ -13,6 +13,7 @@
+ from __future__ import annotations
+ import re
+ import json
++from http import HTTPStatus
+ from typing import Any, Callable, Literal, TypeAlias
+ 
+ from pydantic import BaseModel, Field, ValidationError
+@@ -119,6 +120,18 @@ class JsonPathElement(BaseModel):
+ 
+ class JsonPathCheckParameters(BaseModel):
+     path_elements: list[JsonPathElement] = Field(default_factory=list)
++    # State for HTTP status codes >= 400. Rules saved without this key get CRIT.
++    http_error_state: Literal["ignore", "warn", "crit"] = "crit"
++
++
++_HTTP_ERROR_STATES = {"warn": State.WARN, "crit": State.CRIT}
++
++
++def _http_status_text(code: int) -> str:
++    try:
++        return f"HTTP {code} {HTTPStatus(code).phrase}"
++    except ValueError:
++        return f"HTTP {code}"
+ 
+ 
+ def parse_jsonpath_check(
+@@ -386,6 +399,18 @@ def check_jsonpath_check(
+         yield Result(state=State.CRIT, summary=f"Request error: {entry.get('error')}")
+         return
+ 
++    status_code = entry.get("status_code")
++    if (
++        isinstance(status_code, int)
++        and status_code >= 400
++        and check_params.http_error_state in _HTTP_ERROR_STATES
++    ):
++        yield Result(
++            state=_HTTP_ERROR_STATES[check_params.http_error_state],
++            summary=_http_status_text(status_code),
++        )
++        return
++
+     body = entry.get("body")
+     if body is None:
+         yield Result(state=State.CRIT, summary="Empty response from target")
+diff --git a/rulesets/datasource_path_check.py b/rulesets/datasource_path_check.py
+index 56c5917..085fbc4 100644
+--- a/rulesets/datasource_path_check.py
++++ b/rulesets/datasource_path_check.py
+@@ -10,8 +10,9 @@
+ # (c) 2026 SWR
+ # @author Frank Baier <frank.baier@swr.de>
+ #
+-from cmk.rulesets.v1 import Help, Title
++from cmk.rulesets.v1 import Help, Label, Title
+ from cmk.rulesets.v1.form_specs import (
++    BooleanChoice,
+     CascadingSingleChoice,
+     CascadingSingleChoiceElement,
+     DefaultValue,
+@@ -233,6 +234,33 @@ def _valuespec_special_agents_path_check() -> Dictionary:
+         migrate=_migrate_path_check_params,
+         elements={
+             "auth_type": _auth_type_element(),
++            "no_cert_validation": DictElement(
++                parameter_form=BooleanChoice(
++                    title=Title("Disable TLS certificate validation"),
++                    label=Label("Do not verify the server certificate (insecure)"),
++                    help_text=Help(
++                        "By default the server certificate of HTTPS endpoints is verified. "
++                        "Only enable this for test purposes: credentials and tokens could be "
++                        "intercepted by a man-in-the-middle."
++                    ),
++                    prefill=DefaultValue(False),
++                ),
++                required=False,
++            ),
++            "lenient_x509": DictElement(
++                parameter_form=BooleanChoice(
++                    title=Title("Tolerate missing keyCertSign in intermediate CA"),
++                    label=Label("Verify the certificate without the strict X.509 checks of Python 3.13"),
++                    help_text=Help(
++                        "The certificate chain, trust anchor, validity and host name are still verified. "
++                        "Only the additional strict checks are skipped, for example an intermediate CA "
++                        "with a path length constraint but without the key usage keyCertSign "
++                        "('Path length given without key usage keyCertSign'). Better fix the CA."
++                    ),
++                    prefill=DefaultValue(False),
++                ),
++                required=False,
++            ),
+             "services": DictElement(
+                 parameter_form=List(
+                     title=Title("Services"),
+diff --git a/rulesets/ruleset_jsonpath_check.py b/rulesets/ruleset_jsonpath_check.py
+index 78f1ef5..a999cd6 100644
+--- a/rulesets/ruleset_jsonpath_check.py
++++ b/rulesets/ruleset_jsonpath_check.py
+@@ -12,11 +12,14 @@
+ #
+ from cmk.rulesets.v1 import Title
+ from cmk.rulesets.v1.form_specs import (
++    DefaultValue,
+     DictElement,
+     Dictionary,
+     FieldSize,
+     InputHint,
+     List,
++    SingleChoice,
++    SingleChoiceElement,
+     String,
+     validators,
+ )
+@@ -33,6 +36,23 @@ def _parameter_valuespec_jsonpath_check() -> Dictionary:
+     return Dictionary(
+         title=Title("JsonPath Check"),
+         elements={
++            "http_error_state": DictElement(
++                required=False,
++                parameter_form=SingleChoice(
++                    title=Title("State for HTTP status codes 400 and above"),
++                    help_text=Help(
++                        "The service gets this state when the endpoint answers with an HTTP error code "
++                        "(4xx or 5xx), regardless of the response body. If this option is not set, "
++                        "the state is CRIT."
++                    ),
++                    elements=[
++                        SingleChoiceElement(name="crit", title=Title("CRIT")),
++                        SingleChoiceElement(name="warn", title=Title("WARN")),
++                        SingleChoiceElement(name="ignore", title=Title("Ignore the status code")),
++                    ],
++                    prefill=DefaultValue("crit"),
++                ),
++            ),
+             "path_elements": DictElement(
+                 required=True,
+                 parameter_form=List(
+diff --git a/server_side_calls/special_agent.py b/server_side_calls/special_agent.py
+index f2c552e..6530800 100644
+--- a/server_side_calls/special_agent.py
++++ b/server_side_calls/special_agent.py
+@@ -29,6 +29,8 @@ class ServiceEntry(BaseModel):
+ 
+ class Params(BaseModel):
+     auth_type: Any = None
++    no_cert_validation: bool = False
++    lenient_x509: bool = False
+     services: list[ServiceEntry]
+ 
+ def _normalize_service_names(value: Any) -> list[str]:
+@@ -118,6 +120,10 @@ def _agent_path_check_arguments(
+         services.append(service)
+ 
+     auth_arguments = _auth_arguments(auth_choice, auth_params)
++    if params.no_cert_validation:
++        auth_arguments += ["--no-cert-validation"]
++    if params.lenient_x509:
++        auth_arguments += ["--lenient-x509"]
+ 
+     if len(services) > 1:
+         command_arguments: list[str | Secret] = auth_arguments + [
+diff --git a/special_agents/agent_path_check.py b/special_agents/agent_path_check.py
+index 236a133..e53da2a 100644
+--- a/special_agents/agent_path_check.py
++++ b/special_agents/agent_path_check.py
+@@ -7,12 +7,15 @@ from __future__ import annotations
+ 
+ import base64
+ import json
++import re
+ import sys
+ import pathlib
++import ssl
+ from collections.abc import Sequence
+ import requests
+ from requests.auth import HTTPBasicAuth
+ from typing import Literal
++from urllib.parse import urlparse
+ from cmk.special_agents.v0_unstable.agent_common import (
+     SectionWriter,
+     special_agent_main,
+@@ -46,8 +49,14 @@ def _add_common_args(parser) -> None:
+     parser.add_argument(
+         "--no-cert-validation",
+         action="store_true",
+-        default=True,
+-        help="Disable certificate validation (default: True)",
++        default=False,
++        help="Disable TLS certificate validation (default: validation enabled)",
++    )
++    parser.add_argument(
++        "--lenient-x509",
++        action="store_true",
++        default=False,
++        help="Certificate is still verified, but without the strict X.509 checks of Python 3.13 (e.g. intermediate CA with pathlen but without keyCertSign).",
+     )
+     parser.add_argument("--url", required=True)
+     parser.add_argument(
+@@ -97,8 +106,14 @@ def parse_arguments(argv: Sequence[str] | None) -> Args:
+     pre_parser.add_argument(
+         "--no-cert-validation",
+         action="store_true",
+-        default=True,
+-        help="Disable certificate validation (default: True)",
++        default=False,
++        help="Disable TLS certificate validation (default: validation enabled)",
++    )
++    pre_parser.add_argument(
++        "--lenient-x509",
++        action="store_true",
++        default=False,
++        help="Certificate is still verified, but without the strict X.509 checks of Python 3.13 (e.g. intermediate CA with pathlen but without keyCertSign).",
+     )
+     pre_args, _ = pre_parser.parse_known_args(argv)
+     if pre_args.request_json_b64:
+@@ -116,8 +131,14 @@ def parse_arguments(argv: Sequence[str] | None) -> Args:
+         parser.add_argument(
+             "--no-cert-validation",
+             action="store_true",
+-            default=True,
+-            help="Disable certificate validation (default: True)",
++            default=False,
++            help="Disable TLS certificate validation (default: validation enabled)",
++        )
++        parser.add_argument(
++            "--lenient-x509",
++            action="store_true",
++            default=False,
++            help="Certificate is still verified, but without the strict X.509 checks of Python 3.13 (e.g. intermediate CA with pathlen but without keyCertSign).",
+         )
+         parser.add_argument(
+             "--auth",
+@@ -190,6 +211,56 @@ def _cert_validation_enabled(args: Args) -> bool:
+     return not bool(getattr(args, "no_cert_validation", False))
+ 
+ 
++class _LenientX509Adapter(requests.adapters.HTTPAdapter):
++    """HTTPS adapter that keeps full certificate verification but drops VERIFY_X509_STRICT.
++
++    Python 3.13 rejects chains whose intermediate CA has a pathlen constraint but no
++    keyUsage keyCertSign. Trust anchor, chain, validity and host name are still checked.
++    """
++
++    def init_poolmanager(self, *args, **kwargs):
++        context = ssl.create_default_context()
++        context.verify_flags &= ~ssl.VERIFY_X509_STRICT
++        kwargs["ssl_context"] = context
++        super().init_poolmanager(*args, **kwargs)
++
++
++def _http_session(args: Args) -> requests.Session:
++    session = requests.Session()
++    if getattr(args, "lenient_x509", False):
++        session.mount("https://", _LenientX509Adapter())
++    return session
++
++
++REQUEST_TIMEOUT = 10
++
++
++def _short_error(exc: Exception, url: str) -> str:
++    """Condense a requests exception into one short line (target + cause)."""
++    parsed = urlparse(url)
++    port = parsed.port or (443 if parsed.scheme == "https" else 80)
++    target = f"{parsed.hostname}:{port}"
++    text = str(exc)
++
++    if "CERTIFICATE_VERIFY_FAILED" in text or isinstance(exc, requests.exceptions.SSLError):
++        match = re.search(r"certificate verify failed: ([^()\"']+)", text)
++        detail = match.group(1).strip() if match else "TLS error"
++        return f"{target}: TLS certificate verification failed: {detail}"
++    if isinstance(exc, requests.exceptions.ProxyError) or "ProxyError" in text:
++        match = re.search(r"Tunnel connection failed: ([^\"')]+)", text)
++        detail = match.group(1).strip() if match else "proxy error"
++        return f"{target}: proxy error: {detail}"
++    if isinstance(exc, requests.exceptions.ConnectTimeout) or "ConnectTimeoutError" in text:
++        return f"{target}: connection timed out ({REQUEST_TIMEOUT} s)"
++    if isinstance(exc, requests.exceptions.ReadTimeout) or "Read timed out" in text:
++        return f"{target}: no response within {REQUEST_TIMEOUT} s"
++    match = re.search(r"\[Errno -?\d+\] ([^'\")]+)", text)
++    if match:
++        return f"{target}: {match.group(1).strip()}"
++    short = re.sub(r"<[^>]*0x[0-9a-fA-F]+[^>]*>", "...", text)
++    return f"{target}: {short[:200]}"
++
++
+ def _fetch_url(args: Args) -> dict:
+     service_names = _service_names(args.service_name)
+ 
+@@ -226,15 +297,16 @@ def _fetch_url(args: Args) -> dict:
+ 
+     try:
+         verify = _cert_validation_enabled(args)
++        session = _http_session(args)
+         if args.request_type == "GET":
+-            response = requests.get(args.url, headers=headers, auth=auth, timeout=10, verify=verify)
++            response = session.get(args.url, headers=headers, auth=auth, timeout=REQUEST_TIMEOUT, verify=verify)
+         elif args.request_type == "POST":
+-            response = requests.post(args.url, headers=headers, auth=auth, timeout=10, verify=verify)
++            response = session.post(args.url, headers=headers, auth=auth, timeout=REQUEST_TIMEOUT, verify=verify)
+         result["status_code"] = response.status_code
+         result["content_type"] = response.headers.get("content-type")
+         result["body"] = response.text
+     except requests.exceptions.RequestException as exc:
+-        result["error"] = str(exc)
++        result["error"] = _short_error(exc, args.url)
+ 
+     return result
+ 
+@@ -255,6 +327,7 @@ def _args_from_request_config(
+     *,
+     auth_args: Args,
+     no_cert_validation: bool = False,
++    lenient_x509: bool = False,
+ ) -> Args:
+     return Args(
+         service_name=str(config.get("service_name", "")),
+@@ -269,6 +342,7 @@ def _args_from_request_config(
+         token=None,
+         token_ref=getattr(auth_args, "token_ref", None) or config.get("token_ref"),
+         no_cert_validation=bool(config.get("no_cert_validation", no_cert_validation)),
++        lenient_x509=bool(config.get("lenient_x509", lenient_x509)),
+         request_json_b64=None,
+     )
+ 
+@@ -291,6 +365,7 @@ def agent_path_check_main(args: Args) -> int:
+                     config,
+                     auth_args=args,
+                     no_cert_validation=bool(getattr(args, "no_cert_validation", False)),
++                    lenient_x509=bool(getattr(args, "lenient_x509", False)),
+                 )
+             )
+         return 0
