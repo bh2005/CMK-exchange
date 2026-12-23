@@ -45,7 +45,7 @@ APs, die offline gehen, liefern weiter Daten und werden kritisch, wenn sie in de
 
 ---
 
-## 3. Dynamische Host-Konfiguration (DHM)
+## 3. Dynamische Host-Konfiguration (DCD)
 
 Um die APs nicht manuell anlegen zu müssen:
 
